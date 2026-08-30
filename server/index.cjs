@@ -395,6 +395,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`[server] HanLi Radio 音源服务 http://127.0.0.1:${PORT}`)
     console.log(`[server] QQ扫码模块已加载 (v9: 手动跟 redirect 链聚合多域 set-cookie 含 p_skey; start 自动覆盖旧 session; retcode 66/67/65/0)`)
+    console.log(`[server] WY扫码模块已加载 (v10: GET 主站拿 __csrf, 业务 weapi 带 csrf_token + Cookie 头; poll 全带 rc 字段)`)
   })
 }
 
