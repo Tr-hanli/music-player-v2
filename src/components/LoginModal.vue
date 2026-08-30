@@ -141,6 +141,8 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
+import * as api from '@/api'
+import QRCode from 'qrcode'
 
 const props = defineProps({ visible: { type: Boolean, default: false } })
 const emit = defineEmits(['close'])
@@ -188,12 +190,12 @@ try{
 
 const bookmarkletHref = computed(() => bookmarkletJs)
 
-// ===== 扫码登录（占位：当前 tab 已登录则显示成功；未登录则引导使用书签导入或粘贴） =====
-// 后端扫码接口待接入 QQ / 网易云 接口后启用
+// ===== 扫码登录 =====
+// 当前仅 QQ 音乐扫码（网易云接口待调研）。Tab 切换到网易云时给提示。
 const qrLoading = ref(false)
 const qrError = ref('')
 const qrImgUrl = ref('')
-const qrStatus = ref('idle') // idle | waiting | scanned | success | expired | error
+const qrStatus = ref('idle') // idle | waiting | scanned | success | expired | error | unsupported
 const qrExpired = ref(false)
 let qrPollTimer = null
 
@@ -203,15 +205,66 @@ async function startQr() {
   qrImgUrl.value = ''
   qrStatus.value = 'waiting'
   qrExpired.value = false
+  stopQr()
+
+  if (tab.value !== 'tx') {
+    // 网易云扫码尚未接入，引导使用书签导入
+    qrError.value = '网易云扫码登录尚未接入，请先用「一键书签」或「粘贴 Cookie」登录网易云 VIP'
+    qrStatus.value = 'unsupported'
+    qrLoading.value = false
+    return
+  }
+
   try {
-    // TODO: 后端 /api/login/qq/qrcode + /api/login/wy/qrcode
-    await new Promise((r) => setTimeout(r, 600))
-    // 临时提示：扫码接口待接入，请用书签或粘贴
-    qrError.value = '扫码接口正在接入 QQ / 网易云官方接口，请先用「一键书签」或「粘贴 Cookie」登录'
+    const r = await api.startQQQrcode()
+    if (r.status !== 'success') {
+      qrError.value = r.msg || '生成二维码失败'
+      qrStatus.value = 'error'
+      return
+    }
+    // 用 qrcode 包渲染 base64 PNG
+    qrImgUrl.value = await QRCode.toDataURL(r.qrUrl, {
+      width: 200,
+      margin: 0,
+      color: { dark: '#1a1f36', light: '#ffffff' },
+    })
+    qrStatus.value = 'waiting'
+    startPolling()
+  } catch (e) {
+    qrError.value = e.message || String(e)
     qrStatus.value = 'error'
   } finally {
     qrLoading.value = false
   }
+}
+
+function startPolling() {
+  stopQr()
+  qrPollTimer = setInterval(async () => {
+    try {
+      const r = await api.pollQQQrcode()
+      if (r.status === 'waiting') {
+        qrStatus.value = 'waiting'
+      } else if (r.status === 'scanned') {
+        qrStatus.value = 'scanned'
+      } else if (r.status === 'expired') {
+        qrStatus.value = 'expired'
+        qrExpired.value = true
+        stopQr()
+      } else if (r.status === 'success') {
+        qrStatus.value = 'success'
+        stopQr()
+        // 刷新登录态
+        await auth.load()
+      } else {
+        qrStatus.value = 'error'
+        qrError.value = r.msg || '轮询失败'
+        stopQr()
+      }
+    } catch (e) {
+      // 网络抖动静默重试
+    }
+  }, 2000)
 }
 
 const qrStatusText = computed(() => {
@@ -220,7 +273,8 @@ const qrStatusText = computed(() => {
     case 'scanned': return '已扫码，请在手机上点击「确认登录」'
     case 'success': return '登录成功'
     case 'expired': return '二维码已过期'
-    case 'error': return '扫码不可用'
+    case 'error': return '扫码失败'
+    case 'unsupported': return '扫码暂不支持此平台'
     default: return ''
   }
 })
@@ -231,12 +285,17 @@ const qrStatusCls = computed(() => {
     case 'success': return 'is-on'
     case 'expired': return 'is-expired'
     case 'error': return 'is-error'
+    case 'unsupported': return 'is-error'
     default: return 'is-waiting'
   }
 })
 
 function stopQr() {
   if (qrPollTimer) { clearInterval(qrPollTimer); qrPollTimer = null }
+  // 顺便告诉后端取消 session（success 后后端已经清掉了）
+  if (qrPollTimer === null && qrStatus.value !== 'success' && tab.value === 'tx') {
+    api.cancelQQQrcode().catch(() => {})
+  }
 }
 
 // ===== 通用 =====
@@ -248,7 +307,6 @@ function onTabChange(t) {
 
 watch(() => props.visible, (v) => {
   if (v) {
-    // 默认进入扫码模式（最丝滑）；如果该平台已登录则无需操作
     mode.value = 'qr'
     if (mode.value === 'qr' && !tabLoggedIn.value) startQr()
   } else {

@@ -47,3 +47,19 @@ export async function logoutCookie() {
   const r = await fetch('/api/cookie', { method: 'DELETE' })
   return r.json()
 }
+
+// ===== QQ 音乐扫码登录 =====
+export async function startQQQrcode() {
+  const r = await fetch('/api/login/qq/qrcode', { method: 'POST' })
+  return r.json()
+}
+
+export async function pollQQQrcode() {
+  const r = await fetch('/api/login/qq/status')
+  return r.json()
+}
+
+export async function cancelQQQrcode() {
+  const r = await fetch('/api/login/qq/qrcode', { method: 'DELETE' })
+  return r.json()
+}

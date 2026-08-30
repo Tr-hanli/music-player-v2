@@ -16,6 +16,10 @@ const platforms = {
   migu: require('./platforms/migu'),
 }
 
+// QQ 扫码登录模块（独立的 session 状态，内存持有）
+const qqLogin = require('./login-qq.cjs')
+let qqQrSession = null
+
 const LX_CODE = { tencent: 'tx', netease: 'wy', kugou: 'kg', kuwo: 'kw', migu: 'mg' }
 const PLATFORM_NAMES = {
   netease: '网易云音乐',
@@ -256,6 +260,51 @@ app.delete('/api/cookie', (req, res) => {
   delete process.env.WY_COOKIE
   reloadLx()
   res.json({ status: 'success', persisted, ...cookieStatus() })
+})
+
+// ===== QQ 音乐扫码登录 =====
+// 生成二维码：返回 qrUrl (前端用 qrcode 包渲染成图片) + 内部 session
+app.post('/api/login/qq/qrcode', async (req, res) => {
+  try {
+    const session = await qqLogin.start()
+    qqQrSession = session
+    res.json({ status: 'success', qrUrl: session.qrUrl })
+  } catch (e) {
+    console.log('[server] QQ 扫码初始化失败:', e.message)
+    res.json({ status: 'error', msg: e.message })
+  }
+})
+
+// 轮询状态：等待扫描 / 已扫 / 过期 / 成功
+// 成功时自动把 cookie 写入内存+落盘+热重载音源，返回完整 cookieStatus
+app.get('/api/login/qq/status', async (req, res) => {
+  if (!qqQrSession) return res.json({ status: 'expired', msg: '请先点击"刷新二维码"' })
+  try {
+    const result = await qqLogin.poll(qqQrSession)
+    if (result.status === 'success') {
+      const cfg = {}
+      if (fs.existsSync(cookieFile)) {
+        try { cfg = JSON.parse(fs.readFileSync(cookieFile, 'utf8')) } catch {}
+      }
+      cfg.tx = enc(result.cookie)
+      process.env.TX_COOKIE = result.cookie
+      let persisted = false
+      try { persisted = writeCfg(cfg) } catch (e) { persisted = false }
+      reloadLx()
+      qqQrSession = null // 单次成功即释放
+      return res.json({ status: 'success', persisted, ...cookieStatus() })
+    }
+    res.json(result)
+  } catch (e) {
+    console.log('[server] QQ 扫码轮询失败:', e.message)
+    res.json({ status: 'error', msg: e.message })
+  }
+})
+
+// 主动取消扫码会话
+app.delete('/api/login/qq/qrcode', (req, res) => {
+  qqQrSession = null
+  res.json({ status: 'success' })
 })
 
 // ===== 桌面端: 若构建产物 dist 存在, 由本服务同源托管前端(免去 Vite 代理依赖) =====
