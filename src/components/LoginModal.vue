@@ -331,16 +331,31 @@ const qrStatusCls = computed(() => {
 })
 
 function stopQr() {
+  // 只负责清轮询计时器；不要在这里发 DELETE！否则 startQr→startPolling→stopQr 会把刚生成的 session 误删
   if (qrPollTimer) { clearInterval(qrPollTimer); qrPollTimer = null }
-  // 顺便告诉后端取消 session（success 后后端已经清掉了）
-  if (qrStatus.value !== 'success') {
-    const cancelFn = qrType.value === 'tx' ? api.cancelQQQrcode : api.cancelWYQrcode
-    cancelFn().catch(() => {})
-  }
+}
+
+// 只有「用户显式取消」时才删服务端 session（弹窗关闭 / tab 切换 / 组件卸载）
+async function cancelQr() {
+  // 注意: 不在 stopQr 里调, 这就消除了 v3-v7 所有「startQr 后立即把 session 自己删掉」的隐性 bug
+  if (!qrType.value) return
+  if (qrStatus.value === 'success') return // 已成功就不要再 DELETE
+  const cancelFn = qrType.value === 'tx' ? api.cancelQQQrcode : api.cancelWYQrcode
+  try { await cancelFn() } catch (_) {}
 }
 
 // ===== 通用 =====
-watch(tab, () => { input.value = ''; msg.value = ''; if (mode.value === 'qr') startQr() })
+watch(tab, () => {
+  input.value = ''; msg.value = ''
+  if (mode.value === 'qr') {
+    cancelQr()  // 旧 tab 的 session 显式释放
+    stopQr()
+    qrImgUrl.value = ''
+    qrStatus.value = 'idle'
+    qrExpired.value = false
+    startQr()
+  }
+})
 
 function onTabChange(t) {
   tab.value = t
@@ -351,11 +366,15 @@ watch(() => props.visible, (v) => {
     mode.value = 'qr'
     if (mode.value === 'qr' && !tabLoggedIn.value) startQr()
   } else {
+    cancelQr()  // 关闭弹窗 = 显式取消
     stopQr()
   }
 })
 
-onBeforeUnmount(stopQr)
+onBeforeUnmount(() => {
+  cancelQr()
+  stopQr()
+})
 
 async function onSave() {
   const v = input.value.trim()

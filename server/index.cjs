@@ -268,10 +268,16 @@ app.delete('/api/cookie', (req, res) => {
 
 // ===== QQ 音乐扫码登录 =====
 // 生成二维码：返回 qrBase64 (QQ 官方的 PNG 原图, 含隐藏 token) + 内部 session
+// 关键: 每次 POST 都先清掉上一个 session, 避免新旧 session 串扰 (前端 stopQr 误触发 cancel 后会被这个兜底)
 app.post('/api/login/qq/qrcode', async (req, res) => {
+  if (qqQrSession) {
+    console.log('[server] QQ扫码 /qrcode: 已有旧 session 先清掉再开新的 (避免状态串扰)')
+    qqQrSession = null
+  }
   try {
     const session = await qqLogin.start()
     qqQrSession = session
+    console.log('[server] QQ扫码 /qrcode: 新 session 已生成, loginSig.len=' + (session.loginSig || '').length)
     res.json({ status: 'success', qrBase64: session.qrBase64, qrUrl: session.qrBase64 })
   } catch (e) {
     console.log('[server] QQ 扫码初始化失败:', e.message)
@@ -311,18 +317,26 @@ app.get('/api/login/qq/status', async (req, res) => {
   }
 })
 
-// 主动取消扫码会话
+// 主动取消扫码会话（只有用户显式取消才会调, 不要被前端 stopQr 误触发）
 app.delete('/api/login/qq/qrcode', (req, res) => {
-  qqQrSession = null
+  if (qqQrSession) {
+    console.log('[server] QQ扫码 DELETE: 用户显式取消 session')
+    qqQrSession = null
+  }
   res.json({ status: 'success' })
 })
 
 // ===== 网易云音乐扫码登录 =====
 // 生成二维码：返回 qrUrl（前端用 qrcode 包渲染成图片）+ 内部 session（持有 unikey）
 app.post('/api/login/wy/qrcode', async (req, res) => {
+  if (wyQrSession) {
+    console.log('[server] WY扫码 /qrcode: 已有旧 session 先清掉再开新的')
+    wyQrSession = null
+  }
   try {
     const session = await wyLogin.start()
     wyQrSession = session
+    console.log('[server] WY扫码 /qrcode: 新 session 已生成, unikey.len=' + (session.unikey || '').length)
     res.json({ status: 'success', qrUrl: session.qrUrl })
   } catch (e) {
     console.log('[server] 网易云扫码初始化失败:', e.message)
@@ -380,7 +394,7 @@ if (fs.existsSync(DIST_DIR)) {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`[server] HanLi Radio 音源服务 http://127.0.0.1:${PORT}`)
-    console.log(`[server] QQ扫码模块已加载 (v7: 全路由带rc字段+每次poll打日志; daid=383; retcode 66/67/65/0)`)
+    console.log(`[server] QQ扫码模块已加载 (v8: start 路由自动覆盖旧 session + DELETE 显式日志; daid=383; retcode 66/67/65/0)`)
   })
 }
 
