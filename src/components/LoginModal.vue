@@ -190,13 +190,13 @@ try{
 
 const bookmarkletHref = computed(() => bookmarkletJs)
 
-// ===== 扫码登录 =====
-// 当前仅 QQ 音乐扫码（网易云接口待调研）。Tab 切换到网易云时给提示。
+// ===== 扫码登录（QQ / 网易云 双平台）=====
 const qrLoading = ref(false)
 const qrError = ref('')
 const qrImgUrl = ref('')
-const qrStatus = ref('idle') // idle | waiting | scanned | success | expired | error | unsupported
+const qrStatus = ref('idle') // idle | waiting | scanned | success | expired | error
 const qrExpired = ref(false)
+const qrType = ref('tx') // 当前扫码所属平台：tx=QQ音乐，wy=网易云
 let qrPollTimer = null
 
 async function startQr() {
@@ -205,18 +205,12 @@ async function startQr() {
   qrImgUrl.value = ''
   qrStatus.value = 'waiting'
   qrExpired.value = false
+  qrType.value = tab.value // 记录本次扫码平台，供轮询/取消使用
   stopQr()
 
-  if (tab.value !== 'tx') {
-    // 网易云扫码尚未接入，引导使用书签导入
-    qrError.value = '网易云扫码登录尚未接入，请先用「一键书签」或「粘贴 Cookie」登录网易云 VIP'
-    qrStatus.value = 'unsupported'
-    qrLoading.value = false
-    return
-  }
-
+  const startFn = tab.value === 'tx' ? api.startQQQrcode : api.startWYQrcode
   try {
-    const r = await api.startQQQrcode()
+    const r = await startFn()
     if (r.status !== 'success') {
       qrError.value = r.msg || '生成二维码失败'
       qrStatus.value = 'error'
@@ -240,9 +234,10 @@ async function startQr() {
 
 function startPolling() {
   stopQr()
+  const pollFn = qrType.value === 'tx' ? api.pollQQQrcode : api.pollWYQrcode
   qrPollTimer = setInterval(async () => {
     try {
-      const r = await api.pollQQQrcode()
+      const r = await pollFn()
       if (r.status === 'waiting') {
         qrStatus.value = 'waiting'
       } else if (r.status === 'scanned') {
@@ -274,7 +269,6 @@ const qrStatusText = computed(() => {
     case 'success': return '登录成功'
     case 'expired': return '二维码已过期'
     case 'error': return '扫码失败'
-    case 'unsupported': return '扫码暂不支持此平台'
     default: return ''
   }
 })
@@ -285,7 +279,6 @@ const qrStatusCls = computed(() => {
     case 'success': return 'is-on'
     case 'expired': return 'is-expired'
     case 'error': return 'is-error'
-    case 'unsupported': return 'is-error'
     default: return 'is-waiting'
   }
 })
@@ -293,8 +286,9 @@ const qrStatusCls = computed(() => {
 function stopQr() {
   if (qrPollTimer) { clearInterval(qrPollTimer); qrPollTimer = null }
   // 顺便告诉后端取消 session（success 后后端已经清掉了）
-  if (qrPollTimer === null && qrStatus.value !== 'success' && tab.value === 'tx') {
-    api.cancelQQQrcode().catch(() => {})
+  if (qrStatus.value !== 'success') {
+    const cancelFn = qrType.value === 'tx' ? api.cancelQQQrcode : api.cancelWYQrcode
+    cancelFn().catch(() => {})
   }
 }
 

@@ -63,3 +63,19 @@ export async function cancelQQQrcode() {
   const r = await fetch('/api/login/qq/qrcode', { method: 'DELETE' })
   return r.json()
 }
+
+// ===== 网易云音乐扫码登录 =====
+export async function startWYQrcode() {
+  const r = await fetch('/api/login/wy/qrcode', { method: 'POST' })
+  return r.json()
+}
+
+export async function pollWYQrcode() {
+  const r = await fetch('/api/login/wy/status')
+  return r.json()
+}
+
+export async function cancelWYQrcode() {
+  const r = await fetch('/api/login/wy/qrcode', { method: 'DELETE' })
+  return r.json()
+}

@@ -20,6 +20,10 @@ const platforms = {
 const qqLogin = require('./login-qq.cjs')
 let qqQrSession = null
 
+// 网易云扫码登录模块（独立 session）
+const wyLogin = require('./login-wy.cjs')
+let wyQrSession = null
+
 const LX_CODE = { tencent: 'tx', netease: 'wy', kugou: 'kg', kuwo: 'kw', migu: 'mg' }
 const PLATFORM_NAMES = {
   netease: '网易云音乐',
@@ -304,6 +308,51 @@ app.get('/api/login/qq/status', async (req, res) => {
 // 主动取消扫码会话
 app.delete('/api/login/qq/qrcode', (req, res) => {
   qqQrSession = null
+  res.json({ status: 'success' })
+})
+
+// ===== 网易云音乐扫码登录 =====
+// 生成二维码：返回 qrUrl（前端用 qrcode 包渲染成图片）+ 内部 session（持有 unikey）
+app.post('/api/login/wy/qrcode', async (req, res) => {
+  try {
+    const session = await wyLogin.start()
+    wyQrSession = session
+    res.json({ status: 'success', qrUrl: session.qrUrl })
+  } catch (e) {
+    console.log('[server] 网易云扫码初始化失败:', e.message)
+    res.json({ status: 'error', msg: e.message })
+  }
+})
+
+// 轮询状态：等待扫描 / 已扫 / 过期 / 成功
+// 成功时自动把 cookie 写入内存+落盘+热重载音源，返回完整 cookieStatus
+app.get('/api/login/wy/status', async (req, res) => {
+  if (!wyQrSession) return res.json({ status: 'expired', msg: '请先点击"刷新二维码"' })
+  try {
+    const result = await wyLogin.poll(wyQrSession)
+    if (result.status === 'success') {
+      const cfg = {}
+      if (fs.existsSync(cookieFile)) {
+        try { cfg = JSON.parse(fs.readFileSync(cookieFile, 'utf8')) } catch {}
+      }
+      cfg.wy = enc(result.cookie)
+      process.env.WY_COOKIE = result.cookie
+      let persisted = false
+      try { persisted = writeCfg(cfg) } catch (e) { persisted = false }
+      reloadLx()
+      wyQrSession = null // 单次成功即释放
+      return res.json({ status: 'success', persisted, ...cookieStatus() })
+    }
+    res.json(result)
+  } catch (e) {
+    console.log('[server] 网易云扫码轮询失败:', e.message)
+    res.json({ status: 'error', msg: e.message })
+  }
+})
+
+// 主动取消扫码会话
+app.delete('/api/login/wy/qrcode', (req, res) => {
+  wyQrSession = null
   res.json({ status: 'success' })
 })
 
