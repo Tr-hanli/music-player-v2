@@ -12,16 +12,96 @@
           </button>
         </header>
 
+        <!-- 平台切换 -->
         <div class="tabs">
-          <button :class="['tab', { 'is-active': tab === 'tx' }]" @click="tab = 'tx'">QQ音乐</button>
-          <button :class="['tab', { 'is-active': tab === 'wy' }]" @click="tab = 'wy'">网易云</button>
+          <button :class="['tab', { 'is-active': tab === 'tx' }]" @click="onTabChange('tx')">QQ音乐</button>
+          <button :class="['tab', { 'is-active': tab === 'wy' }]" @click="onTabChange('wy')">网易云</button>
         </div>
 
-        <div class="panel">
-          <div class="status" :class="tabStatus.cls">
-            <span class="dot"></span>{{ tabStatus.text }}
-          </div>
+        <!-- 登录方式切换 -->
+        <div class="mode-tabs">
+          <button :class="['mode-tab', { 'is-active': mode === 'qr' }]" @click="mode = 'qr'">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z M18 18h3v3 M14 19h1"/></svg>
+            扫码登录
+          </button>
+          <button :class="['mode-tab', { 'is-active': mode === 'bm' }]" @click="mode = 'bm'">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+            一键书签
+          </button>
+          <button :class="['mode-tab', { 'is-active': mode === 'paste' }]" @click="mode = 'paste'">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+            粘贴 Cookie
+          </button>
+        </div>
 
+        <!-- 当前登录态 -->
+        <div class="status" :class="tabStatus.cls">
+          <span class="dot"></span>{{ tabStatus.text }}
+        </div>
+
+        <!-- 扫码登录模式 -->
+        <div v-if="mode === 'qr'" class="panel panel-qr">
+          <template v-if="!tabLoggedIn">
+            <div v-if="qrLoading" class="qr-loading">
+              <div class="spinner"></div>
+              <p>正在生成二维码…</p>
+            </div>
+            <div v-else-if="qrError" class="qr-error">
+              <p>{{ qrError }}</p>
+              <button class="btn btn--ghost btn--sm" @click="startQr">重试</button>
+            </div>
+            <div v-else class="qr-container">
+              <div class="qr-img-wrap">
+                <img v-if="qrImgUrl" :src="qrImgUrl" alt="QR Code" class="qr-img"/>
+              </div>
+              <div class="qr-status" :class="qrStatusCls">
+                <span class="dot"></span>{{ qrStatusText }}
+              </div>
+              <p class="qr-hint">请打开手机 {{ tab === 'tx' ? 'QQ音乐' : '网易云音乐' }} APP，扫一扫上方二维码</p>
+              <button v-if="qrExpired" class="btn btn--ghost btn--sm" @click="startQr">二维码已过期，点击刷新</button>
+            </div>
+          </template>
+          <template v-else>
+            <div class="qr-success">
+              <div class="check">
+                <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              </div>
+              <p>已登录，付费歌可听全曲</p>
+              <button class="btn btn--ghost" @click="onClear">退出登录</button>
+            </div>
+          </template>
+        </div>
+
+        <!-- 书签导入模式 -->
+        <div v-else-if="mode === 'bm'" class="panel panel-bm">
+          <div class="bm-step">
+            <div class="bm-num">1</div>
+            <div class="bm-body">
+              <p>把下方链接 <b>拖到浏览器收藏栏</b>（或右键收藏）</p>
+              <a :href="bookmarkletHref" class="bookmarklet-link" draggable="true" @click.prevent>📥 HanLi Radio 登录助手</a>
+              <p class="bm-tip">拖不动？右键 → "添加到收藏夹" 也行，URL 会自动填上</p>
+            </div>
+          </div>
+          <div class="bm-step">
+            <div class="bm-num">2</div>
+            <div class="bm-body">
+              <p>去 <code>{{ tab === 'tx' ? 'y.qq.com' : 'music.163.com' }}</code> 用 VIP 账号登录</p>
+            </div>
+          </div>
+          <div class="bm-step">
+            <div class="bm-num">3</div>
+            <div class="bm-body">
+              <p>点一下收藏栏里的「HanLi Radio 登录助手」，Cookie 自动发送到本机，全曲立即生效</p>
+            </div>
+          </div>
+          <div class="bm-tip-block">
+            <p>· 自动识别 QQ音乐 / 网易云，无需切换平台</p>
+            <p>· Cookie 仅发送到本机 <code>127.0.0.1:7002</code>，不外传</p>
+          </div>
+        </div>
+
+        <!-- 粘贴 Cookie 模式 -->
+        <div v-else class="panel panel-paste">
           <label class="field-label">
             粘贴 {{ tab === 'tx' ? 'QQ音乐' : '网易云音乐' }} 网页版登录后的 Cookie
           </label>
@@ -59,7 +139,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 
 const props = defineProps({ visible: { type: Boolean, default: false } })
@@ -67,6 +147,7 @@ const emit = defineEmits(['close'])
 
 const auth = useAuthStore()
 const tab = ref('tx')
+const mode = ref('qr') // 默认进入就是扫码（最丝滑）
 const input = ref('')
 const saving = ref(false)
 const msg = ref('')
@@ -82,8 +163,100 @@ const tabStatus = computed(() => {
   }
 })
 
-// 切换 Tab 时清空输入框（不显示已存明文）
-watch(tab, () => { input.value = ''; msg.value = '' })
+// ===== Bookmarklet（一键书签）=====
+// 自动识别 y.qq.com / music.163.com，提取关键 cookie，POST 到本机后端
+const bookmarkletJs = `javascript:void(async function(){
+var h=location.hostname;
+var cfg=null;
+if(/y\\.qq\\.com/.test(h))cfg={apiKey:'tx_cookie',keys:['uin','qqmusic_key','qqmusic_uin','qm_keyst','qqmusic_fromtag','ts_uid','psrf_qqaccess_token','psrf_qqopenid','psrf_qqrefresh_token','wxopenid'],label:'QQ音乐'};
+else if(/163\\.com/.test(h))cfg={apiKey:'wy_cookie',keys:['MUSIC_U','__csrf','MUSIC_A','os','osver','appver','deviceId','ntes_artistid','ntes_kaola_session','__remember_me','NMTID'],label:'网易云'};
+if(!cfg){alert('请在 y.qq.com 或 music.163.com 登录后使用此书签');return;}
+var ms=document.cookie.split('; ').reduce(function(a,b){var p=b.split('=');a[p[0]]=decodeURIComponent(p.slice(1).join('='));return a;},{});
+var parts=[];
+for(var i=0;i<cfg.keys.length;i++){var k=cfg.keys[i];if(ms[k])parts.push(k+'='+ms[k]);}
+var s=parts.join('; ');
+if(!s){alert('未找到 '+cfg.label+' Cookie，请先用 VIP 账号登录');return;}
+try{
+  var r=await fetch('http://127.0.0.1:7002/api/cookie',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[cfg.apiKey]:s})});
+  var j=await r.json();
+  if(j.status==='success')alert(cfg.label+' Cookie 已发送到 HanLi Radio！全曲立即生效');
+  else alert('保存失败: '+(j.msg||'未知错误'));
+}catch(e){
+  alert('连接 HanLi Radio 失败 ('+e.message+')。\\n请确认 HanLi Radio 已启动(端口 7002)。');
+}
+})();`
+
+const bookmarkletHref = computed(() => bookmarkletJs)
+
+// ===== 扫码登录（占位：当前 tab 已登录则显示成功；未登录则引导使用书签导入或粘贴） =====
+// 后端扫码接口待接入 QQ / 网易云 接口后启用
+const qrLoading = ref(false)
+const qrError = ref('')
+const qrImgUrl = ref('')
+const qrStatus = ref('idle') // idle | waiting | scanned | success | expired | error
+const qrExpired = ref(false)
+let qrPollTimer = null
+
+async function startQr() {
+  qrLoading.value = true
+  qrError.value = ''
+  qrImgUrl.value = ''
+  qrStatus.value = 'waiting'
+  qrExpired.value = false
+  try {
+    // TODO: 后端 /api/login/qq/qrcode + /api/login/wy/qrcode
+    await new Promise((r) => setTimeout(r, 600))
+    // 临时提示：扫码接口待接入，请用书签或粘贴
+    qrError.value = '扫码接口正在接入 QQ / 网易云官方接口，请先用「一键书签」或「粘贴 Cookie」登录'
+    qrStatus.value = 'error'
+  } finally {
+    qrLoading.value = false
+  }
+}
+
+const qrStatusText = computed(() => {
+  switch (qrStatus.value) {
+    case 'waiting': return '等待扫码…'
+    case 'scanned': return '已扫码，请在手机上点击「确认登录」'
+    case 'success': return '登录成功'
+    case 'expired': return '二维码已过期'
+    case 'error': return '扫码不可用'
+    default: return ''
+  }
+})
+
+const qrStatusCls = computed(() => {
+  switch (qrStatus.value) {
+    case 'scanned': return 'is-scanned'
+    case 'success': return 'is-on'
+    case 'expired': return 'is-expired'
+    case 'error': return 'is-error'
+    default: return 'is-waiting'
+  }
+})
+
+function stopQr() {
+  if (qrPollTimer) { clearInterval(qrPollTimer); qrPollTimer = null }
+}
+
+// ===== 通用 =====
+watch(tab, () => { input.value = ''; msg.value = ''; if (mode.value === 'qr') startQr() })
+
+function onTabChange(t) {
+  tab.value = t
+}
+
+watch(() => props.visible, (v) => {
+  if (v) {
+    // 默认进入扫码模式（最丝滑）；如果该平台已登录则无需操作
+    mode.value = 'qr'
+    if (mode.value === 'qr' && !tabLoggedIn.value) startQr()
+  } else {
+    stopQr()
+  }
+})
+
+onBeforeUnmount(stopQr)
 
 async function onSave() {
   const v = input.value.trim()
@@ -94,13 +267,12 @@ async function onSave() {
   const ok = await auth.save(payload)
   saving.value = false
   if (ok) {
-    msg.value = '保存成功，已热重载音源 ✔'
-    msgCls.value = 'ok'
+    msg.value = '保存成功，已热重载音源'
     input.value = ''
   } else {
     msg.value = '保存失败，请稍后重试'
-    msgCls.value = 'err'
   }
+  msgCls.value = ok ? 'ok' : 'err'
 }
 
 async function onClear() {
@@ -124,7 +296,7 @@ async function onClear() {
   padding: 24px;
 }
 .modal {
-  width: 520px;
+  width: 560px;
   max-width: 100%;
   border-radius: 20px;
   padding: 22px 24px 24px;
@@ -150,7 +322,7 @@ async function onClear() {
   &:hover { background: rgba(255, 255, 255, 0.16); }
 }
 .tabs {
-  display: flex; gap: 8px; margin: 18px 0 14px;
+  display: flex; gap: 8px; margin: 18px 0 10px;
   .tab {
     flex: 1; padding: 8px 0; border-radius: 10px;
     background: rgba(255, 255, 255, 0.12);
@@ -162,6 +334,23 @@ async function onClear() {
     }
   }
 }
+.mode-tabs {
+  display: flex; gap: 6px; margin: 0 0 12px;
+  padding: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  .mode-tab {
+    flex: 1; display: inline-flex; align-items: center; justify-content: center;
+    gap: 5px; padding: 7px 0;
+    border-radius: 8px; font-size: 12px; font-weight: 500;
+    background: transparent; color: rgba(255, 255, 255, 0.7);
+    transition: all 0.2s ease;
+    &.is-active {
+      background: rgba(255, 255, 255, 0.22);
+      color: #fff;
+    }
+  }
+}
 .status {
   display: flex; align-items: center; gap: 8px;
   font-size: 12px; padding: 8px 12px; border-radius: 10px; margin-bottom: 14px;
@@ -169,6 +358,93 @@ async function onClear() {
   &.is-on { background: rgba(80, 200, 130, 0.22); color: #b6f5d0; .dot { background: #4fd98a; } }
   &.is-off { background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.75); .dot { background: #ffcf6b; } }
 }
+.panel { margin-top: 6px; }
+
+// 扫码
+.panel-qr { padding: 6px 0 4px; }
+.qr-loading {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 40px 0; color: rgba(255, 255, 255, 0.7); font-size: 13px;
+  .spinner {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    border-top-color: #8fb6ff;
+    animation: spin 0.8s linear infinite;
+  }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.qr-container { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.qr-img-wrap {
+  width: 180px; height: 180px;
+  background: #fff; border-radius: 12px;
+  padding: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  display: flex; align-items: center; justify-content: center;
+}
+.qr-img { width: 100%; height: 100%; display: block; }
+.qr-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px; font-size: 12px;
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  &.is-waiting { background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.8); .dot { background: #ffd98a; } }
+  &.is-scanned { background: rgba(143, 182, 255, 0.2); color: #b6d4ff; .dot { background: #8fb6ff; } }
+  &.is-on { background: rgba(80, 200, 130, 0.22); color: #b6f5d0; .dot { background: #4fd98a; } }
+  &.is-expired { background: rgba(255, 159, 159, 0.2); color: #ffb6b6; .dot { background: #ff9b9b; } }
+  &.is-error { background: rgba(255, 207, 107, 0.2); color: #ffe4a8; .dot { background: #ffcf6b; } }
+}
+.qr-hint { font-size: 12px; color: rgba(255, 255, 255, 0.65); text-align: center; margin: 4px 0 0; }
+.qr-error {
+  padding: 16px; text-align: center;
+  background: rgba(255, 207, 107, 0.12);
+  border-radius: 10px;
+  p { font-size: 12px; color: rgba(255, 255, 255, 0.85); margin: 0 0 12px; line-height: 1.6; }
+}
+.qr-success {
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  padding: 30px 0;
+  .check {
+    width: 80px; height: 80px; border-radius: 50%;
+    background: linear-gradient(135deg, #4fd98a, #2db46d);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff;
+  }
+  p { font-size: 14px; color: rgba(255, 255, 255, 0.9); margin: 0; }
+}
+
+// 书签
+.panel-bm { display: flex; flex-direction: column; gap: 14px; }
+.bm-step {
+  display: flex; gap: 12px; align-items: flex-start;
+  font-size: 12px; color: rgba(255, 255, 255, 0.85); line-height: 1.6;
+  p { margin: 0; }
+  code { background: rgba(255, 255, 255, 0.16); padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+}
+.bm-num {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: linear-gradient(135deg, #4F8EF7, #B89AE5);
+  color: #fff; font-size: 12px; font-weight: 600;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; margin-top: 1px;
+}
+.bm-body { flex: 1; }
+.bm-tip { font-size: 11px; color: rgba(255, 255, 255, 0.55); margin-top: 6px; }
+.bookmarklet-link {
+  display: inline-block; margin-top: 8px;
+  padding: 8px 14px; border-radius: 999px;
+  background: linear-gradient(135deg, #4F8EF7, #B89AE5);
+  color: #fff !important; font-size: 13px; font-weight: 500;
+  cursor: grab;
+  &:hover { transform: translateY(-1px); }
+  &:active { cursor: grabbing; }
+}
+.bm-tip-block {
+  margin-top: 4px; padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.08); border-radius: 10px;
+  font-size: 11px; color: rgba(255, 255, 255, 0.65); line-height: 1.8;
+  p { margin: 0; }
+  code { background: rgba(255, 255, 255, 0.16); padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+}
+
+// 粘贴
 .field-label { font-size: 12px; color: rgba(255, 255, 255, 0.8); display: block; margin-bottom: 8px; }
 .cookie-input {
   width: 100%; resize: vertical;
@@ -193,6 +469,7 @@ async function onClear() {
   transition: all 0.2s ease;
   &:disabled { opacity: 0.4; cursor: not-allowed; }
 }
+.btn--sm { padding: 6px 14px; font-size: 12px; }
 .btn--primary { background: linear-gradient(135deg, #4F8EF7, #B89AE5); color: #fff; }
 .btn--ghost { background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.85); }
 .msg { font-size: 12px; margin: 10px 0 0; text-align: right; }
