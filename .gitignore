@@ -29,4 +29,5 @@ server/lx/readlock.cjs
 server/lx/xortest.cjs
 server/lx/test_new.json
 server/lx/vipstore_x.json
+push_retry.cjs
 .env
