@@ -58,7 +58,7 @@
                 <span class="dot"></span>{{ qrStatusText }}
               </div>
               <p class="qr-hint">请打开手机 {{ tab === 'tx' ? 'QQ音乐' : '网易云音乐' }} APP，扫一扫上方二维码</p>
-              <p v-if="isDev" class="qr-debug">调试 retcode: <b>{{ qrDebug || '(等待第一次轮询返回...)' }}</b></p>
+              <p v-if="isDev" class="qr-debug">调试 retcode: <b>{{ qrDebug || '(等待第一次轮询返回...)' }}</b> · 第 {{ qrPollCount }} 次轮询</p>
               <p v-if="isDev && qrRaw" class="qr-debug qr-debug--raw">响应: {{ qrRaw }}</p>
               <button v-if="qrExpired" class="btn btn--ghost btn--sm" @click="startQr">二维码已过期，点击刷新</button>
             </div>
@@ -231,6 +231,7 @@ const qrExpired = ref(false)
 const qrType = ref('tx') // 当前扫码所属平台：tx=QQ音乐，wy=网易云
 const qrDebug = ref('') // dev 模式下显示后端轮询返回的原始 retcode, 便于排查
 const qrRaw = ref('') // dev 模式下显示后端轮询返回的 QQ ptuiCB 原始响应片段
+const qrPollCount = ref(0) // 第几次轮询, 让用户判断 poll 是否在跑
 const isDev = import.meta.env.DEV
 let qrPollTimer = null
 
@@ -274,12 +275,15 @@ async function startQr() {
 
 function startPolling() {
   stopQr()
+  qrPollCount.value = 0
   const pollFn = qrType.value === 'tx' ? api.pollQQQrcode : api.pollWYQrcode
   qrPollTimer = setInterval(async () => {
+    qrPollCount.value++
     try {
       const r = await pollFn()
-      qrDebug.value = r.rc || ''
-      qrRaw.value = r.raw || ''
+      // 关键: 即使后端只返 status 字段没返 rc, 也显个标记, 避免调试面板空白
+      qrDebug.value = r.rc || '(无rc: ' + (r.status || '?') + ')'
+      qrRaw.value = r.raw || (r.msg ? r.msg.slice(0, 100) : '')
       if (r.status === 'waiting') {
         qrStatus.value = 'waiting'
       } else if (r.status === 'scanned') {
@@ -299,7 +303,8 @@ function startPolling() {
         stopQr()
       }
     } catch (e) {
-      // 网络抖动静默重试
+      // 网络抖动也至少显个错 (dev 模式), 否则静默重试永远看不到
+      qrDebug.value = '网络: ' + (e.message || String(e)).slice(0, 80)
     }
   }, 2000)
 }

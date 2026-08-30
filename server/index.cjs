@@ -281,10 +281,16 @@ app.post('/api/login/qq/qrcode', async (req, res) => {
 
 // 轮询状态：等待扫描 / 已扫 / 过期 / 成功
 // 成功时自动把 cookie 写入内存+落盘+热重载音源，返回完整 cookieStatus
+// 关键: 所有分支都必须带 rc 字段, 让前端 dev 调试面板始终显一个数字 (或标记),
+//       否则会出现「已过期但不显示 retcode」的盲区
 app.get('/api/login/qq/status', async (req, res) => {
-  if (!qqQrSession) return res.json({ status: 'expired', msg: '请先点击"刷新二维码"' })
+  if (!qqQrSession) {
+    console.log('[server] QQ扫码 poll: qqQrSession=null, 返回 NOSESSION (需要重新生成二维码)')
+    return res.json({ status: 'expired', rc: 'NOSESSION', msg: '会话已丢失，请刷新二维码' })
+  }
   try {
     const result = await qqLogin.poll(qqQrSession)
+    console.log('[server] QQ扫码 poll: rc=' + (result.rc || '?') + ' status=' + result.status + ' elapsed=' + Math.round((Date.now() - qqQrSession.createdAt) / 1000) + 's')
     if (result.status === 'success') {
       const cfg = {}
       if (fs.existsSync(cookieFile)) {
@@ -301,7 +307,7 @@ app.get('/api/login/qq/status', async (req, res) => {
     res.json(result)
   } catch (e) {
     console.log('[server] QQ 扫码轮询失败:', e.message)
-    res.json({ status: 'error', msg: e.message })
+    res.json({ status: 'error', rc: 'THROW', msg: e.message })
   }
 })
 
@@ -327,9 +333,13 @@ app.post('/api/login/wy/qrcode', async (req, res) => {
 // 轮询状态：等待扫描 / 已扫 / 过期 / 成功
 // 成功时自动把 cookie 写入内存+落盘+热重载音源，返回完整 cookieStatus
 app.get('/api/login/wy/status', async (req, res) => {
-  if (!wyQrSession) return res.json({ status: 'expired', msg: '请先点击"刷新二维码"' })
+  if (!wyQrSession) {
+    console.log('[server] WY扫码 poll: wyQrSession=null, 返回 NOSESSION')
+    return res.json({ status: 'expired', rc: 'NOSESSION', msg: '会话已丢失，请刷新二维码' })
+  }
   try {
     const result = await wyLogin.poll(wyQrSession)
+    console.log('[server] WY扫码 poll: rc=' + (result.rc || '?') + ' status=' + result.status + ' elapsed=' + Math.round((Date.now() - wyQrSession.createdAt) / 1000) + 's')
     if (result.status === 'success') {
       const cfg = {}
       if (fs.existsSync(cookieFile)) {
@@ -346,7 +356,7 @@ app.get('/api/login/wy/status', async (req, res) => {
     res.json(result)
   } catch (e) {
     console.log('[server] 网易云扫码轮询失败:', e.message)
-    res.json({ status: 'error', msg: e.message })
+    res.json({ status: 'error', rc: 'THROW', msg: e.message })
   }
 })
 
@@ -370,7 +380,7 @@ if (fs.existsSync(DIST_DIR)) {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`[server] HanLi Radio 音源服务 http://127.0.0.1:${PORT}`)
-    console.log(`[server] QQ扫码模块已加载 (v6: retcode表已对齐真实ptlogin2协议, 66/67/65/0; daid=383; pt_3rd_aid; cookie-jar)`)
+    console.log(`[server] QQ扫码模块已加载 (v7: 全路由带rc字段+每次poll打日志; daid=383; retcode 66/67/65/0)`)
   })
 }
 
