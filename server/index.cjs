@@ -267,12 +267,12 @@ app.delete('/api/cookie', (req, res) => {
 })
 
 // ===== QQ 音乐扫码登录 =====
-// 生成二维码：返回 qrUrl (前端用 qrcode 包渲染成图片) + 内部 session
+// 生成二维码：返回 qrBase64 (QQ 官方的 PNG 原图, 含隐藏 token) + 内部 session
 app.post('/api/login/qq/qrcode', async (req, res) => {
   try {
     const session = await qqLogin.start()
     qqQrSession = session
-    res.json({ status: 'success', qrUrl: session.qrUrl })
+    res.json({ status: 'success', qrBase64: session.qrBase64, qrUrl: session.qrBase64 })
   } catch (e) {
     console.log('[server] QQ 扫码初始化失败:', e.message)
     res.json({ status: 'error', msg: e.message })

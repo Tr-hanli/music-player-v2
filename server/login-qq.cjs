@@ -104,11 +104,16 @@ async function start() {
   }
   const ptqrtokenValue = ptqrtoken(qrsig)
 
-  // 二维码内容（前端用 qrcode 包渲染成图片）—— 给客户端二维码链接
-  // 用 show URL 让客户端直接请求, 客户端会跳到本地 server 拿到 QR 图字节
-  const qrUrl = showUrl
+  // 3) 把 ptqrshow 接口返回的 PNG 图片**原封不动** base64 编码给前端
+  //    关键: 这个 PNG 图片本身就是 QQ 生成的可扫码内容, 不允许客户端用 qrcode 包二次编码 (会丢隐藏 token)
+  const pngBuffer = Buffer.from(await showRes.arrayBuffer())
+  const contentType = showRes.headers.get('content-type') || 'image/png'
+  if (!pngBuffer.length || !contentType.includes('image')) {
+    throw new Error('QQ 接口未返回二维码图片 (content-type=' + contentType + ', len=' + pngBuffer.length + ')')
+  }
+  const qrBase64 = `data:${contentType};base64,${pngBuffer.toString('base64')}`
 
-  return { loginSig, qrsig, ptqrtokenValue, qrUrl, createdAt: Date.now() }
+  return { loginSig, qrsig, ptqrtokenValue: ptqrtoken(qrsig), qrBase64, createdAt: Date.now() }
 }
 
 async function poll(session) {

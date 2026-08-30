@@ -246,12 +246,17 @@ async function startQr() {
       qrStatus.value = 'error'
       return
     }
-    // 用 qrcode 包渲染 base64 PNG
-    qrImgUrl.value = await QRCode.toDataURL(r.qrUrl, {
-      width: 200,
-      margin: 0,
-      color: { dark: '#1a1f36', light: '#ffffff' },
-    })
+    if (tab.value === 'tx') {
+      // QQ: 直接用后端返回的 PNG（QQ 接口自带隐藏 token，不能用 qrcode 包二次编码）
+      qrImgUrl.value = r.qrBase64
+    } else {
+      // 网易云: 服务器只下发 unikey 字符串，本地用 qrcode 包渲染
+      qrImgUrl.value = await QRCode.toDataURL(r.qrUrl, {
+        width: 200,
+        margin: 0,
+        color: { dark: '#1a1f36', light: '#ffffff' },
+      })
+    }
     qrStatus.value = 'waiting'
     startPolling()
   } catch (e) {
