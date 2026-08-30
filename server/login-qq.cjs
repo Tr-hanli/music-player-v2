@@ -229,28 +229,66 @@ async function poll(session) {
   }
 }
 
-async function fetchFinalCookie(redirectUrl, session) {
-  // 用 redirect:follow 让 node 自动跟随所有 302, 最后看响应头里的 Set-Cookie
-  // 由于 qq 登录 redirect 会经过多个域名(y.qq.com), 需要聚合所有 set-cookie
-  const r = await fetch(redirectUrl, {
-    redirect: 'follow',
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      'Referer': 'https://y.qq.com/',
-      // 带上 xlogin 给的 pt_login_sig, QQ portal 页面会基于它发 qqmusic_key 等登录 cookie
-      ...(session && session.cookies ? { 'Cookie': session.cookies } : {}),
-    },
-  })
-  const setCookies = r.headers.getSetCookie ? r.headers.getSetCookie() : []
+// 关键: check_sig 中转页 → graph.qq.com/oauth2.0/login_jump → y.qq.com 多跳
+//       每跳可能带不同 domain 的 Set-Cookie (graph.qq.com 上的 p_skey / p_uin / pt4_token /
+//       y.qq.com 上的 qqmusic_key / qm_keyst / uin / qqmusic_uin / qqmusic_fromtag), 必须逐跳聚合
+//       用 redirect: 'manual' 自己跳, 每跳保存 cookie + 抠字段, 比 redirect: 'follow' 鲁棒
+const FINAL_COOKIE_KEYS = [
+  // 来自 y.qq.com (QQ 音乐 web 登录态)
+  'uin', 'qqmusic_key', 'qqmusic_uin', 'qm_keyst', 'qqmusic_fromtag', 'ts_uid',
+  // 来自 graph.qq.com (跨域 OAuth 授权态, 部分 API 需要)
+  'p_uin', 'p_skey', 'pt4_token', 'pt2gguin', 'g_tk',
+  // 来自 y.qq.com (登录态扩展)
+  'psrf_qqaccess_token', 'psrf_qqopenid', 'psrf_qqrefresh_token', 'wxopenid',
+]
 
-  // 全部 set-cookie 拼接成一个字符串，统一抠字段
-  const all = setCookies.join('\n')
-  const KEYS = ['uin','qqmusic_key','qqmusic_uin','qm_keyst','qqmusic_fromtag','ts_uid','psrf_qqaccess_token','psrf_qqopenid','psrf_qqrefresh_token','wxopenid']
+async function fetchFinalCookie(redirectUrl, session) {
+  let url = redirectUrl
+  let jar = session && session.cookies ? session.cookies : ''  // 已收集 cookie 串
   const parts = []
   const seen = new Set()
-  for (const k of KEYS) {
-    const v = pickFromCookieHeader(all, k)
-    if (v && !seen.has(k)) { parts.push(`${k}=${v}`); seen.add(k) }
+  let hopsLeft = 10
+
+  while (url && hopsLeft-- > 0) {
+    let r
+    try {
+      r = await fetch(url, {
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Referer': url.includes('y.qq.com') ? 'https://y.qq.com/' : 'https://graph.qq.com/',
+          ...(jar ? { 'Cookie': jar } : {}),
+        },
+      })
+    } catch (e) {
+      // 网络异常, 跳出循环(已拿多少就多少)
+      break
+    }
+    // 把这一跳响应里的 Set-Cookie 加到 jar, 给下一跳用
+    const setCookies = r.headers.getSetCookie ? r.headers.getSetCookie() : []
+    const setCookieStr = setCookies.length
+      ? setCookies.join(', ')
+      : (r.headers.get('set-cookie') || '')
+    if (setCookieStr) {
+      jar = [jar, setCookieStr].filter(Boolean).join('; ')
+    }
+
+    // 抠该跳 Set-Cookie + 当前 jar 已有 cookie 中的关键字段
+    for (const k of FINAL_COOKIE_KEYS) {
+      if (seen.has(k)) continue
+      const v = pickFromCookieHeader(setCookieStr, k) || pickFromCookieHeader(jar, k)
+      if (v) { parts.push(`${k}=${v}`); seen.add(k) }
+    }
+
+    // 找下一跳 Location
+    const loc = r.headers.get('location') || r.headers.get('Location')
+    if (!loc) break
+    url = loc.startsWith('http') ? loc : new URL(loc, url).toString()
+  }
+
+  // 如果整条链全失败至少返回 session 上的 loginSig/qrsig(几乎没用, 但避免空串返给前端误判)
+  if (!parts.length) {
+    return jar && jar.length ? jar : ''
   }
   return parts.join('; ')
 }

@@ -394,7 +394,7 @@ if (fs.existsSync(DIST_DIR)) {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`[server] HanLi Radio 音源服务 http://127.0.0.1:${PORT}`)
-    console.log(`[server] QQ扫码模块已加载 (v8: start 路由自动覆盖旧 session + DELETE 显式日志; daid=383; retcode 66/67/65/0)`)
+    console.log(`[server] QQ扫码模块已加载 (v9: 手动跟 redirect 链聚合多域 set-cookie 含 p_skey; start 自动覆盖旧 session; retcode 66/67/65/0)`)
   })
 }
 
