@@ -16,6 +16,31 @@ const APPID = '716027609'
 const DAID = '384'
 const S_URL = 'https://y.qq.com/portal.html'
 
+// 把 fetch 响应的所有 Set-Cookie 头收集成一个 name=value 字符串（保留 path/expires 等不要）
+// 关键: ptqrlogin 接口要求后续请求带这些 cookie, 否则服务端会判 session 已失效
+function collectCookieJar(res) {
+  const all = []
+  try { all.push(...(res.headers.getSetCookie ? res.headers.getSetCookie() : [])) } catch {}
+  // 兜底：万一 node 版本没有 getSetCookie, 用 get('set-cookie') 拿字符串手工拆
+  if (!all.length) {
+    const raw = res.headers.get('set-cookie') || ''
+    raw.split(/,(?=[^;]+=[^;]+)/).forEach((s) => all.push(s))
+  }
+  const seen = new Set()
+  const parts = []
+  for (const sc of all) {
+    if (!sc) continue
+    const m = sc.trim().match(/^([^=]+)=([^;]*)/)
+    if (!m) continue
+    const k = m[1].trim()
+    const v = decodeURIComponent(m[2])
+    if (seen.has(k)) continue
+    seen.add(k)
+    parts.push(`${k}=${v}`)
+  }
+  return parts.join('; ')
+}
+
 // ptqrtoken 算法（QQ 客户端必须，基于 qrsig 用 hash33 计算）
 // 注意：QQ 接口只下发 qrsig cookie，没有 ptqrtoken cookie
 function ptqrtoken(s) {
@@ -113,7 +138,23 @@ async function start() {
   }
   const qrBase64 = `data:${contentType};base64,${pngBuffer.toString('base64')}`
 
-  return { loginSig, qrsig, ptqrtokenValue: ptqrtoken(qrsig), qrBase64, createdAt: Date.now() }
+  // 4) 关键: 合并 xlogin + ptqrshow 两次响应的 Set-Cookie, 作为 ptqrlogin 轮询时的 Cookie 头
+  //    不带 cookie → QQ 服务端立即判 session 失效 (retcode=68)，二维码 3 秒就过期
+  const cookieJar = collectCookieJar(xloginRes) + '; ' + collectCookieJar(showRes)
+  // 兜底: 即便上面 collect 没拿到, 用 xlogin/loginSig + show/qrsig 强制补上
+  const forced = []
+  if (!/pt_login_sig=/.test(cookieJar)) forced.push(`pt_login_sig=${loginSig}`)
+  if (!/qrsig=/.test(cookieJar)) forced.push(`qrsig=${qrsig}`)
+  const finalCookies = (forced.length ? forced.join('; ') + '; ' : '') + cookieJar.replace(/;\s*$/, '')
+
+  return {
+    loginSig,
+    qrsig,
+    ptqrtokenValue,
+    qrBase64,
+    cookies: finalCookies,
+    createdAt: Date.now(),
+  }
 }
 
 async function poll(session) {
@@ -123,8 +164,16 @@ async function poll(session) {
   }
 
   // ptqrtoken = hash33(qrsig) 本地算
+  // 关键: 必须把 xlogin + ptqrshow 两个响应的 cookie (含 pt_login_sig/qrsig) 一并带上,
+  //       否则 QQ 服务端判 session 失效 → retcode=68 → 「二维码已失效」
   const pollUrl = `${QR_API.poll}?u1=${encodeURIComponent(S_URL)}&ptqrtoken=${ptqrtoken(session.qrsig)}&login_sig=${session.loginSig}&pt_uistyle=40&appid=${APPID}&daid=${DAID}&s_url=${encodeURIComponent(S_URL)}&low_login=0`
-  const r = await fetch(pollUrl, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36' } })
+  const r = await fetch(pollUrl, {
+    redirect: 'manual',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      'Cookie': session.cookies || `pt_login_sig=${session.loginSig}; qrsig=${session.qrsig}`,
+    },
+  })
   const text = (await r.text()).trim()
 
   const result = parsePtuiCB(text)
@@ -147,7 +196,7 @@ async function poll(session) {
         return { status: 'error', msg: 'QQ 返回成功但无 redirectUrl: ' + text.slice(0, 120) }
       }
       {
-        const cookie = await fetchFinalCookie(result.redirectUrl)
+        const cookie = await fetchFinalCookie(result.redirectUrl, session)
         if (!cookie) return { status: 'error', msg: '未能提取 QQ 登录 Cookie (可能风控拦截 redirect)' }
         return { status: 'success', cookie, msg: '登录成功' }
       }
@@ -158,7 +207,7 @@ async function poll(session) {
       if (/已扫描/.test(result.msg)) return { status: 'scanned', msg: result.msg }
       if (/未失效|未使用|等待扫码/.test(result.msg)) return { status: 'waiting', msg: result.msg }
       if (/登录成功/.test(result.msg) && result.redirectUrl) {
-        const cookie = await fetchFinalCookie(result.redirectUrl)
+        const cookie = await fetchFinalCookie(result.redirectUrl, session)
         if (!cookie) return { status: 'error', msg: '未能提取 QQ 登录 Cookie' }
         return { status: 'success', cookie, msg: result.msg }
       }
@@ -167,10 +216,18 @@ async function poll(session) {
   }
 }
 
-async function fetchFinalCookie(redirectUrl) {
+async function fetchFinalCookie(redirectUrl, session) {
   // 用 redirect:follow 让 node 自动跟随所有 302, 最后看响应头里的 Set-Cookie
   // 由于 qq 登录 redirect 会经过多个域名(y.qq.com), 需要聚合所有 set-cookie
-  const r = await fetch(redirectUrl, { redirect: 'follow' })
+  const r = await fetch(redirectUrl, {
+    redirect: 'follow',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      'Referer': 'https://y.qq.com/',
+      // 带上 xlogin 给的 pt_login_sig, QQ portal 页面会基于它发 qqmusic_key 等登录 cookie
+      ...(session && session.cookies ? { 'Cookie': session.cookies } : {}),
+    },
+  })
   const setCookies = r.headers.getSetCookie ? r.headers.getSetCookie() : []
 
   // 全部 set-cookie 拼接成一个字符串，统一抠字段
