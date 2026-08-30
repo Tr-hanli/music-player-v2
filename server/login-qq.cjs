@@ -16,7 +16,8 @@ const APPID = '716027609'
 const DAID = '384'
 const S_URL = 'https://y.qq.com/portal.html'
 
-// ptqrtoken 算法（QQ 客户端必须）
+// ptqrtoken 算法（QQ 客户端必须，基于 qrsig 用 hash33 计算）
+// 注意：QQ 接口只下发 qrsig cookie，没有 ptqrtoken cookie
 function ptqrtoken(s) {
   if (!s) return '0'
   let h = 0
@@ -55,9 +56,15 @@ function pickFromCookieHeader(setCookieStr, key) {
 }
 
 async function start() {
-  // 1) 访问 xlogin 拿 login_sig
+  // 1) 访问 xlogin 拿 login_sig (cookie: pt_login_sig)
   const xloginUrl = `${QR_API.xlogin}?appid=${APPID}&daid=${DAID}&pt_no_onekey=1&s_url=${encodeURIComponent(S_URL)}`
-  const xloginRes = await fetch(xloginUrl, { redirect: 'manual' })
+  const xloginRes = await fetch(xloginUrl, {
+    redirect: 'manual',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      'Referer': 'https://y.qq.com/',
+    },
+  })
   const xloginSetCookie = xloginRes.headers.getSetCookie ? xloginRes.headers.getSetCookie() : []
   const xloginSetHeader = xloginRes.headers.get('set-cookie') || ''
   const loginSig = (() => {
@@ -68,27 +75,40 @@ async function start() {
     return pickFromCookieHeader(xloginSetHeader, 'pt_login_sig')
   })()
 
-  // 2) 访问 ptqrshow 拿 ptqrtoken
-  const showUrl = `${QR_API.show}?appid=${APPID}&e=2&l=M&s=3&d=72&v=4&t=0.${Date.now()}&daid=${DAID}`
-  const showRes = await fetch(showUrl, { redirect: 'manual' })
-  const showSetCookie = showRes.headers.getSetCookie ? showRes.headers.getSetCookie() : []
-  const showSetHeader = showRes.headers.get('set-cookie') || ''
-  const ptqrtokenRaw = (() => {
-    for (const sc of showSetCookie) {
-      const v = pickFromCookieHeader(sc, 'ptqrtoken')
-      if (v) return v
-    }
-    return pickFromCookieHeader(showSetHeader, 'ptqrtoken')
-  })()
-
-  if (!loginSig || !ptqrtokenRaw) {
-    throw new Error('未能获取 QQ 登录会话标识(loginSig/ptqrtoken 缺失)，可能是网络或接口变更')
+  if (!loginSig) {
+    throw new Error('未能获取 QQ 登录会话标识(loginSig 缺失)，可能是风控拦截。请先在浏览器登录一次 y.qq.com 再来扫码')
   }
 
-  // 二维码内容（前端用 qrcode 包渲染成图片）
+  // 2) 访问 ptqrshow 拿 qrcode (Set-Cookie: qrsig)
+  // t 参数必须带随机小数, 让 QQ 每次返回不同 QR 二进制流
+  const showUrl = `${QR_API.show}?appid=${APPID}&e=2&l=M&s=3&d=72&v=4&t=0.${Date.now()}&daid=${DAID}`
+  const showRes = await fetch(showUrl, {
+    redirect: 'manual',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      'Referer': 'https://y.qq.com/',
+    },
+  })
+  const showSetCookie = showRes.headers.getSetCookie ? showRes.headers.getSetCookie() : []
+  const showSetHeader = showRes.headers.get('set-cookie') || ''
+  // QQ 实际下发的是 qrsig, ptqrtoken = hash33(qrsig) 本地计算
+  const qrsig = (() => {
+    for (const sc of showSetCookie) {
+      const v = pickFromCookieHeader(sc, 'qrsig')
+      if (v) return v
+    }
+    return pickFromCookieHeader(showSetHeader, 'qrsig')
+  })()
+  if (!qrsig) {
+    throw new Error('未能获取 QQ 二维码标识(qrsig 缺失)，可能是风控拦截。请稍候重试')
+  }
+  const ptqrtokenValue = ptqrtoken(qrsig)
+
+  // 二维码内容（前端用 qrcode 包渲染成图片）—— 给客户端二维码链接
+  // 用 show URL 让客户端直接请求, 客户端会跳到本地 server 拿到 QR 图字节
   const qrUrl = showUrl
 
-  return { loginSig, ptqrtokenRaw, qrUrl, createdAt: Date.now() }
+  return { loginSig, qrsig, ptqrtokenValue, qrUrl, createdAt: Date.now() }
 }
 
 async function poll(session) {
@@ -97,8 +117,9 @@ async function poll(session) {
     return { status: 'expired', msg: '二维码已超时，请刷新' }
   }
 
-  const pollUrl = `${QR_API.poll}?u1=${encodeURIComponent(S_URL)}&ptqrtoken=${ptqrtoken(session.ptqrtokenRaw)}&login_sig=${session.loginSig}&pt_uistyle=40&appid=${APPID}&daid=${DAID}&s_url=${encodeURIComponent(S_URL)}&low_login=0`
-  const r = await fetch(pollUrl, { redirect: 'manual' })
+  // ptqrtoken = hash33(qrsig) 本地算
+  const pollUrl = `${QR_API.poll}?u1=${encodeURIComponent(S_URL)}&ptqrtoken=${ptqrtoken(session.qrsig)}&login_sig=${session.loginSig}&pt_uistyle=40&appid=${APPID}&daid=${DAID}&s_url=${encodeURIComponent(S_URL)}&low_login=0`
+  const r = await fetch(pollUrl, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36' } })
   const text = (await r.text()).trim()
 
   const result = parsePtuiCB(text)
