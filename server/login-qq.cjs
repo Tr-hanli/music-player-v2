@@ -7,14 +7,21 @@
  *
  * 参考: lyswhut/lx-music-desktop LoginQR 模块
  */
+// APPID/DAID 来自 Rain120/qq-music-api 的最新版: appid=716027609 (QQ音乐 web),
+// daid=383 是配 QQ音乐 用的; pt_3rd_aid=100497308 是普通 web QQ 的 appid, 作为第三方登录标识.
 const QR_API = {
   xlogin: 'https://xui.ptlogin2.qq.com/cgi-bin/xlogin',
   show: 'https://ssl.ptlogin2.qq.com/ptqrshow',
   poll: 'https://ssl.ptlogin2.qq.com/ptqrlogin',
 }
 const APPID = '716027609'
-const DAID = '384'
-const S_URL = 'https://y.qq.com/portal.html'
+const DAID = '383'
+const PT_3RD_AID = '100497308'
+// ptqrlogin 调用的入口 URL：必须是 graph.qq.com 的 OAuth 跳转, 而不是 y.qq.com/portal.html.
+// 用错 QQ 会直接判 session 错 (retcode=68).
+const S_URL_QR = 'https://graph.qq.com/oauth2.0/login_jump'
+// 最终 fetchFinalCookie 跟随 redirect 落到的目标 (y.qq.com, 用于设置 qqmusic_key 等)
+const S_URL_FINAL = 'https://y.qq.com/portal.html'
 
 // 把 fetch 响应的所有 Set-Cookie 头收集成一个 name=value 字符串（保留 path/expires 等不要）
 // 关键: ptqrlogin 接口要求后续请求带这些 cookie, 否则服务端会判 session 已失效
@@ -82,7 +89,7 @@ function pickFromCookieHeader(setCookieStr, key) {
 
 async function start() {
   // 1) 访问 xlogin 拿 login_sig (cookie: pt_login_sig)
-  const xloginUrl = `${QR_API.xlogin}?appid=${APPID}&daid=${DAID}&pt_no_onekey=1&s_url=${encodeURIComponent(S_URL)}`
+  const xloginUrl = `${QR_API.xlogin}?appid=${APPID}&daid=${DAID}&pt_no_onekey=1&s_url=${encodeURIComponent(S_URL_FINAL)}`
   const xloginRes = await fetch(xloginUrl, {
     redirect: 'manual',
     headers: {
@@ -105,8 +112,9 @@ async function start() {
   }
 
   // 2) 访问 ptqrshow 拿 qrcode (Set-Cookie: qrsig)
-  // t 参数必须带随机小数, 让 QQ 每次返回不同 QR 二进制流
-  const showUrl = `${QR_API.show}?appid=${APPID}&e=2&l=M&s=3&d=72&v=4&t=0.${Date.now()}&daid=${DAID}`
+  //    关键: 必须带 pt_3rd_aid=100497308, QQ 服务端以此关联第三方登录 session
+  //    漏这个参数 → poll 拿到 retcode=68 → 二维码 3 秒就过期
+  const showUrl = `${QR_API.show}?appid=${APPID}&e=2&l=M&s=3&d=72&v=4&t=0.${Date.now()}&daid=${DAID}&pt_3rd_aid=${PT_3RD_AID}`
   const showRes = await fetch(showUrl, {
     redirect: 'manual',
     headers: {
@@ -164,9 +172,12 @@ async function poll(session) {
   }
 
   // ptqrtoken = hash33(qrsig) 本地算
-  // 关键: 必须把 xlogin + ptqrshow 两个响应的 cookie (含 pt_login_sig/qrsig) 一并带上,
-  //       否则 QQ 服务端判 session 失效 → retcode=68 → 「二维码已失效」
-  const pollUrl = `${QR_API.poll}?u1=${encodeURIComponent(S_URL)}&ptqrtoken=${ptqrtoken(session.qrsig)}&login_sig=${session.loginSig}&pt_uistyle=40&appid=${APPID}&daid=${DAID}&s_url=${encodeURIComponent(S_URL)}&low_login=0`
+  // 关键参数（缺一就会 retcode=68）：
+  //   - u1 必须用 https://graph.qq.com/oauth2.0/login_jump (QQ 互联 OAuth, 不是 y.qq.com/portal.html)
+  //   - pt_3rd_aid=100497308 (与 ptqrshow 对应)
+  //   - has_onekey=1 (让 QQ 走第三方 OAuth 流程, 否则会走错流程判失败)
+  //   - cookie 头必须包含 xlogin(pt_login_sig) + ptqrshow(qrsig) 的所有 set-cookie
+  const pollUrl = `${QR_API.poll}?u1=${encodeURIComponent(S_URL_QR)}&ptqrtoken=${ptqrtoken(session.qrsig)}&login_sig=${session.loginSig}&pt_uistyle=40&appid=${APPID}&daid=${DAID}&pt_3rd_aid=${PT_3RD_AID}&has_onekey=1&from_ui=1&ptlang=2052&js_type=1&js_ver=20102616&s_url=${encodeURIComponent(S_URL_FINAL)}&low_login=0`
   const r = await fetch(pollUrl, {
     redirect: 'manual',
     headers: {
@@ -176,44 +187,40 @@ async function poll(session) {
   })
   const text = (await r.text()).trim()
 
-  const result = parsePtuiCB(text)
-  if (!result) return { status: 'error', rc: 'PARSE_FAIL', msg: '无法解析 QQ 接口响应: ' + text.slice(0, 120) }
+  // 暴露原始响应文本, 调试用 (前端 dev 模式展示, 截图就能看出来)
+  const _raw = text.length > 220 ? text.slice(0, 220) + '…' : text
 
-  // QQ ptlogin 轮询 retcode 表（lyswhut/lx-music-desktop LoginQR 同款协议）：
-  //   0/65  → 等待扫码
-  //   67    → 已扫码，待手机上点确认
-  //   66    → 登录成功 (redirectUrl 不为空)
-  //   68    → 二维码已失效
-  //   7     → 参数错误 (多为 cookie 没带 / IP 风控)
+  const result = parsePtuiCB(text)
+  if (!result) return { status: 'error', rc: 'PARSE_FAIL', msg: '无法解析 QQ 接口响应: ' + _raw, raw: _raw }
+
   switch (result.retcode) {
     case '0':
     case '65':
-      return { status: 'waiting', rc: result.retcode, msg: '等待扫码' }
+      return { status: 'waiting', rc: result.retcode, msg: '等待扫码', raw: _raw }
     case '67':
-      return { status: 'scanned', rc: result.retcode, msg: '已扫码，请在手机上点击「确认登录」' }
+      return { status: 'scanned', rc: result.retcode, msg: '已扫码，请在手机上点击「确认登录」', raw: _raw }
     case '66':
-    case '0_login': // 一些旧客户端兼容值
+    case '0_login':
       if (!result.redirectUrl) {
-        return { status: 'error', rc: result.retcode, msg: 'QQ 返回成功但无 redirectUrl: ' + text.slice(0, 120) }
+        return { status: 'error', rc: result.retcode, msg: 'QQ 返回成功但无 redirectUrl: ' + _raw, raw: _raw }
       }
       {
         const cookie = await fetchFinalCookie(result.redirectUrl, session)
-        if (!cookie) return { status: 'error', rc: result.retcode, msg: '未能提取 QQ 登录 Cookie (可能风控拦截 redirect)' }
-        return { status: 'success', rc: result.retcode, cookie, msg: '登录成功' }
+        if (!cookie) return { status: 'error', rc: result.retcode, msg: '未能提取 QQ 登录 Cookie (可能风控拦截 redirect)', raw: _raw }
+        return { status: 'success', rc: result.retcode, cookie, msg: '登录成功', raw: _raw }
       }
     case '68':
-      return { status: 'expired', rc: result.retcode, msg: '二维码已失效' }
+      return { status: 'expired', rc: result.retcode, msg: '二维码已失效', raw: _raw }
     default:
-      // 兜底：按 msg 文案再判一次（不同 QQ 客户端文案偶有差异）
-      if (/已扫描/.test(result.msg)) return { status: 'scanned', rc: result.retcode, msg: result.msg }
-      if (/未失效|未使用|等待扫码/.test(result.msg)) return { status: 'waiting', rc: result.retcode, msg: result.msg }
+      if (/已扫描/.test(result.msg)) return { status: 'scanned', rc: result.retcode, msg: result.msg, raw: _raw }
+      if (/未失效|未使用|等待扫码/.test(result.msg)) return { status: 'waiting', rc: result.retcode, msg: result.msg, raw: _raw }
       if (/登录成功/.test(result.msg) && result.redirectUrl) {
         const cookie = await fetchFinalCookie(result.redirectUrl, session)
-        if (!cookie) return { status: 'error', rc: result.retcode, msg: '未能提取 QQ 登录 Cookie' }
-        return { status: 'success', rc: result.retcode, cookie, msg: result.msg }
+        if (!cookie) return { status: 'error', rc: result.retcode, msg: '未能提取 QQ 登录 Cookie', raw: _raw }
+        return { status: 'success', rc: result.retcode, cookie, msg: result.msg, raw: _raw }
       }
-      if (/已失效|已超时/.test(result.msg)) return { status: 'expired', rc: result.retcode, msg: result.msg }
-      return { status: 'error', rc: result.retcode, msg: result.msg + ' (retcode=' + result.retcode + ')' }
+      if (/已失效|已超时/.test(result.msg)) return { status: 'expired', rc: result.retcode, msg: result.msg, raw: _raw }
+      return { status: 'error', rc: result.retcode, msg: result.msg + ' (retcode=' + result.retcode + ')', raw: _raw }
   }
 }
 

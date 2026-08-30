@@ -59,6 +59,7 @@
               </div>
               <p class="qr-hint">请打开手机 {{ tab === 'tx' ? 'QQ音乐' : '网易云音乐' }} APP，扫一扫上方二维码</p>
               <p v-if="isDev && qrDebug" class="qr-debug">调试 retcode: {{ qrDebug }}</p>
+              <p v-if="isDev && qrRaw" class="qr-debug qr-debug--raw">响应: {{ qrRaw }}</p>
               <button v-if="qrExpired" class="btn btn--ghost btn--sm" @click="startQr">二维码已过期，点击刷新</button>
             </div>
           </template>
@@ -228,7 +229,8 @@ const qrImgUrl = ref('')
 const qrStatus = ref('idle') // idle | waiting | scanned | success | expired | error
 const qrExpired = ref(false)
 const qrType = ref('tx') // 当前扫码所属平台：tx=QQ音乐，wy=网易云
-const qrDebug = ref('') // dev 模式下显示后端轮询返回的原始 retcode，便于排查
+const qrDebug = ref('') // dev 模式下显示后端轮询返回的原始 retcode, 便于排查
+const qrRaw = ref('') // dev 模式下显示后端轮询返回的 QQ ptuiCB 原始响应片段
 const isDev = import.meta.env.DEV
 let qrPollTimer = null
 
@@ -277,6 +279,7 @@ function startPolling() {
     try {
       const r = await pollFn()
       qrDebug.value = r.rc || ''
+      qrRaw.value = r.raw || ''
       if (r.status === 'waiting') {
         qrStatus.value = 'waiting'
       } else if (r.status === 'scanned') {
@@ -483,7 +486,8 @@ async function onClear() {
   &.is-error { background: rgba(255, 207, 107, 0.2); color: #ffe4a8; .dot { background: #ffcf6b; } }
 }
 .qr-hint { font-size: 12px; color: rgba(255, 255, 255, 0.65); text-align: center; margin: 4px 0 0; }
-.qr-debug { font-size: 11px; color: rgba(255, 160, 122, 0.85); text-align: center; margin: 4px 0 0; font-family: ui-monospace, monospace; }
+.qr-debug { font-size: 11px; color: rgba(255, 160, 122, 0.85); text-align: center; margin: 4px 0 0; font-family: ui-monospace, monospace; word-break: break-all; }
+.qr-debug--raw { color: rgba(180, 200, 220, 0.8); font-size: 10.5px; line-height: 1.5; max-width: 360px; }
 .qr-error {
   padding: 16px; text-align: center;
   background: rgba(255, 207, 107, 0.12);
