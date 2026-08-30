@@ -176,6 +176,19 @@ async function start() {
   const keyRes = await wePost('/weapi/login/qrcode/unikey', { type: 1 })
   const unikey = pickUnikey(keyRes)
   if (!unikey) {
+    // 网易云 2026-08 全面封禁 web 扫码 → 返 code:8821 + redirectUrl:anquanhuanjingfengxian
+    // 业内 nonebot/chaunsin/netease-cloud-music 等均已放弃, 改走 cookie 导入.
+    // 这里单独把这个分支做成 "降级" 信号, 让前端自动切到粘贴 Cookie 模式.
+    if (Number(keyRes.code) === 8821) {
+      return {
+        degraded: true,
+        code: 8821,
+        message: keyRes.message || '网易云已封禁网页扫码，请用一键书签导出 Cookie',
+        redirectUrl: keyRes.redirectUrl || 'https://qa-yyy.igame.163.com/anquanhuanjingfengxian',
+        fallbackHint:
+          '推荐方式：在电脑浏览器登录 music.163.com → 收藏本页书签 → 拖动"一键导出 Cookie"按钮到书签栏 → 在网易云页面点一下这个书签，复制整段 Cookie 粘贴进下方输入框。',
+      }
+    }
     throw new Error(
       '网易云获取二维码 key 失败: code=' +
         keyRes.code +

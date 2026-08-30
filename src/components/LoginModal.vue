@@ -34,6 +34,15 @@
           </button>
         </div>
 
+        <!-- 网易云扫码风控提示 (2026-08 起网易云封禁 web 扫码) -->
+        <div v-if="tab === 'wy' && mode === 'qr' && !tabLoggedIn" class="wy-notice">
+          ⚠️ 网易云 2026-08 起网页扫码（code 8821）已全面风控封禁，请使用
+          <button class="link" @click="mode = 'paste'">粘贴 Cookie</button>
+          或
+          <button class="link" @click="mode = 'bm'">一键书签</button>
+          自动导出登录态
+        </div>
+
         <!-- 当前登录态 -->
         <div class="status" :class="tabStatus.cls">
           <span class="dot"></span>{{ tabStatus.text }}
@@ -247,6 +256,20 @@ async function startQr() {
   const startFn = tab.value === 'tx' ? api.startQQQrcode : api.startWYQrcode
   try {
     const r = await startFn()
+    // 网易云 8821 降级引导: 收到 degraded 时直接切到粘贴 Cookie tab
+    if (r.status === 'degraded') {
+      qrError.value = '网易云已封禁网页扫码（' + (r.code || '8821') + '），请改用「粘贴 Cookie」'
+      qrStatus.value = 'expired'
+      qrExpired.value = true
+      stopQr()
+      // 自动切到粘贴 Cookie tab, 并聚焦输入框
+      mode.value = 'paste'
+      nextTick(() => {
+        const el = document.querySelector('.paste-textarea')
+        if (el) el.focus()
+      })
+      return
+    }
     if (r.status !== 'success') {
       qrError.value = r.msg || '生成二维码失败'
       qrStatus.value = 'error'
@@ -517,6 +540,31 @@ async function onClear() {
   background: rgba(255, 207, 107, 0.12);
   border-radius: 10px;
   p { font-size: 12px; color: rgba(255, 255, 255, 0.85); margin: 0 0 12px; line-height: 1.6; }
+}
+
+// 网易云扫码风控提示横幅
+.wy-notice {
+  margin: 12px 4px 16px;
+  padding: 10px 12px;
+  background: rgba(255, 167, 38, 0.14);
+  border: 1px solid rgba(255, 167, 38, 0.35);
+  border-radius: 8px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+  line-height: 1.6;
+  text-align: left;
+  .link {
+    display: inline;
+    padding: 0 4px;
+    background: transparent;
+    border: none;
+    color: #6BA0FA;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+    &:hover { color: #4F8EF7; }
+  }
 }
 .qr-success {
   display: flex; flex-direction: column; align-items: center; gap: 14px;

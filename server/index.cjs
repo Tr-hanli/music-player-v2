@@ -328,6 +328,8 @@ app.delete('/api/login/qq/qrcode', (req, res) => {
 
 // ===== 网易云音乐扫码登录 =====
 // 生成二维码：返回 qrUrl（前端用 qrcode 包渲染成图片）+ 内部 session（持有 unikey）
+// 网易云 2026-08 起 web 端扫码被全面封禁 (code:8821), 此时 start() 返回 degraded:true
+// 我们把这个状态透传给前端, 让前端自动切到粘贴 Cookie 模式 + 顶部横幅提示
 app.post('/api/login/wy/qrcode', async (req, res) => {
   if (wyQrSession) {
     console.log('[server] WY扫码 /qrcode: 已有旧 session 先清掉再开新的')
@@ -335,6 +337,18 @@ app.post('/api/login/wy/qrcode', async (req, res) => {
   }
   try {
     const session = await wyLogin.start()
+    // 降级分支 (网易云 8821 风控): 不写 session, 直接返给前端特别信号
+    if (session && session.degraded) {
+      console.log('[server] WY扫码 /qrcode: 服务端返 8821 风控, 转降级引导')
+      return res.json({
+        status: 'degraded',
+        platform: 'wy',
+        code: session.code || 8821,
+        message: session.message,
+        redirectUrl: session.redirectUrl,
+        fallbackHint: session.fallbackHint,
+      })
+    }
     wyQrSession = session
     console.log('[server] WY扫码 /qrcode: 新 session 已生成, unikey.len=' + (session.unikey || '').length)
     res.json({ status: 'success', qrUrl: session.qrUrl })
@@ -395,7 +409,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`[server] HanLi Radio 音源服务 http://127.0.0.1:${PORT}`)
     console.log(`[server] QQ扫码模块已加载 (v9: 手动跟 redirect 链聚合多域 set-cookie 含 p_skey; start 自动覆盖旧 session; retcode 66/67/65/0)`)
-    console.log(`[server] WY扫码模块已加载 (v10: GET 主站拿 __csrf, 业务 weapi 带 csrf_token + Cookie 头; poll 全带 rc 字段)`)
+    console.log(`[server] WY扫码模块已加载 (v11: 8821 风控封禁自动转粘贴 Cookie 引导; csrf_token+cookie-jar; poll 全带 rc)`)
   })
 }
 
