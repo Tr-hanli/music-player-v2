@@ -193,14 +193,20 @@ async function poll(session) {
   const result = parsePtuiCB(text)
   if (!result) return { status: 'error', rc: 'PARSE_FAIL', msg: '无法解析 QQ 接口响应: ' + _raw, raw: _raw }
 
+  // QQ ptlogin2 真实 retcode 表 (基于 scienjus.com + sandbox 实测修正):
+  //   66 → 等待扫码 (msg:「二维码未失效」)
+  //   67 → 已扫描, 待用户手机上点「确认登录」(msg:「二维码认证中」)
+  //   65 → 二维码已失效 (msg:「二维码已失效」)
+  //   0  → 登录成功 (redirectUrl 非空, 用作 fetchFinalCookie 入口)
+  //   7  → 参数错误 / IP 风控
   switch (result.retcode) {
-    case '0':
-    case '65':
+    case '66':
       return { status: 'waiting', rc: result.retcode, msg: '等待扫码', raw: _raw }
     case '67':
       return { status: 'scanned', rc: result.retcode, msg: '已扫码，请在手机上点击「确认登录」', raw: _raw }
-    case '66':
-    case '0_login':
+    case '65':
+      return { status: 'expired', rc: result.retcode, msg: '二维码已失效', raw: _raw }
+    case '0':
       if (!result.redirectUrl) {
         return { status: 'error', rc: result.retcode, msg: 'QQ 返回成功但无 redirectUrl: ' + _raw, raw: _raw }
       }
@@ -209,17 +215,16 @@ async function poll(session) {
         if (!cookie) return { status: 'error', rc: result.retcode, msg: '未能提取 QQ 登录 Cookie (可能风控拦截 redirect)', raw: _raw }
         return { status: 'success', rc: result.retcode, cookie, msg: '登录成功', raw: _raw }
       }
-    case '68':
-      return { status: 'expired', rc: result.retcode, msg: '二维码已失效', raw: _raw }
     default:
-      if (/已扫描/.test(result.msg)) return { status: 'scanned', rc: result.retcode, msg: result.msg, raw: _raw }
-      if (/未失效|未使用|等待扫码/.test(result.msg)) return { status: 'waiting', rc: result.retcode, msg: result.msg, raw: _raw }
+      // 兜底: 按 msg 文案再判一次, 不同客户端文案偶有差异
+      if (/二维码未失效|等待扫码/.test(result.msg)) return { status: 'waiting', rc: result.retcode, msg: result.msg, raw: _raw }
+      if (/二维码认证中|已扫描/.test(result.msg)) return { status: 'scanned', rc: result.retcode, msg: result.msg, raw: _raw }
+      if (/二维码已失效|已超时/.test(result.msg)) return { status: 'expired', rc: result.retcode, msg: result.msg, raw: _raw }
       if (/登录成功/.test(result.msg) && result.redirectUrl) {
         const cookie = await fetchFinalCookie(result.redirectUrl, session)
         if (!cookie) return { status: 'error', rc: result.retcode, msg: '未能提取 QQ 登录 Cookie', raw: _raw }
         return { status: 'success', rc: result.retcode, cookie, msg: result.msg, raw: _raw }
       }
-      if (/已失效|已超时/.test(result.msg)) return { status: 'expired', rc: result.retcode, msg: result.msg, raw: _raw }
       return { status: 'error', rc: result.retcode, msg: result.msg + ' (retcode=' + result.retcode + ')', raw: _raw }
   }
 }

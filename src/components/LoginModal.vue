@@ -58,7 +58,7 @@
                 <span class="dot"></span>{{ qrStatusText }}
               </div>
               <p class="qr-hint">请打开手机 {{ tab === 'tx' ? 'QQ音乐' : '网易云音乐' }} APP，扫一扫上方二维码</p>
-              <p v-if="isDev && qrDebug" class="qr-debug">调试 retcode: {{ qrDebug }}</p>
+              <p v-if="isDev" class="qr-debug">调试 retcode: <b>{{ qrDebug || '(等待第一次轮询返回...)' }}</b></p>
               <p v-if="isDev && qrRaw" class="qr-debug qr-debug--raw">响应: {{ qrRaw }}</p>
               <button v-if="qrExpired" class="btn btn--ghost btn--sm" @click="startQr">二维码已过期，点击刷新</button>
             </div>

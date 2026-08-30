@@ -370,7 +370,7 @@ if (fs.existsSync(DIST_DIR)) {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`[server] HanLi Radio 音源服务 http://127.0.0.1:${PORT}`)
-    console.log(`[server] QQ扫码模块已加载 (v5: daid=383 pt_3rd_aid=100497308 u1=oauth2.0/login_jump, cookie-jar 模式, ptqrtoken=hash33(qrsig))`)
+    console.log(`[server] QQ扫码模块已加载 (v6: retcode表已对齐真实ptlogin2协议, 66/67/65/0; daid=383; pt_3rd_aid; cookie-jar)`)
   })
 }
 
