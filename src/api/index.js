@@ -1,4 +1,4 @@
-// 月阑音乐 - API 客户端
+// HanLi Radio - API 客户端
 // 所有路径走 Vite 代理 (开发) / Electron 内嵌 (桌面)
 
 export async function search(keyword, platform = 'all', page = 1) {

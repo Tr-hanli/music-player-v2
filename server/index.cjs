@@ -1,5 +1,5 @@
 /**
- * 月阑音乐 — 音源服务 (Express)
+ * HanLi Radio — 音源服务 (Express)
  * 端口 7001
  * 取链顺序: LX 音源 (78 后端聚合) → 平台直连 → 失败明确提示
  * 可独立 `node server/index.cjs`, 也可被 Electron 主进程内嵌调用
@@ -27,7 +27,7 @@ const PLATFORM_NAMES = {
 
 // ===== VIP Cookie 管理（QQ/网易云），支持热重载，无需重启服务 =====
 // 落盘路径策略(确保可写):
-//  - 桌面端(Electron 打包后 resources/app.asar 只读) => 写入用户数据目录, 如 %APPDATA%/月阑音乐/vip.json
+//  - 桌面端(Electron 打包后 resources/app.asar 只读) => 写入用户数据目录, 如 %APPDATA%/HanLi Radio/vip.json
 //  - 开发/独立运行(node server/index.cjs)             => 项目内 server/lx/conf.json
 // 内容做【双层 base64】(b64(b64(cookie))), 去除 qqmusic_key/uin 等字段特征;
 // 内存态(process.env)在收到请求时立即写入, 即便落盘失败本次会话也能解锁全曲(热生效、无需重启)。
@@ -271,7 +271,7 @@ if (fs.existsSync(DIST_DIR)) {
 
 if (require.main === module) {
   app.listen(PORT, () => {
-    console.log(`[server] 月阑音源服务 http://127.0.0.1:${PORT}`)
+    console.log(`[server] HanLi Radio 音源服务 http://127.0.0.1:${PORT}`)
   })
 }
 

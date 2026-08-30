@@ -1,4 +1,4 @@
-# 月阑音乐 v2
+# HanLi Radio
 
 Vue 3 + Vite + Electron 聚合音乐播放器。免登录，支持网易云/QQ/酷狗/酷我/咪咕 + 洛雪 LX 魔兰聚合音源 (78 后端)，付费歌曲通过 LX 解析兜底。
 
@@ -26,7 +26,7 @@ npm run package
 
 1. 点击右上角「登录」, 粘贴 QQ音乐 / 网易云的 Cookie(浏览器开发者工具 → 网络 → 任意请求 → 复制 Cookie 请求头)。
 2. 保存后**立即热生效**, 无需重启; 退出登录即回到试听模式。
-3. Cookie 仅保存在本地(开发期 `server/lx/conf.json`, 桌面端 `%APPDATA%/月阑音乐\vip.json`), 不会上传, 并已做编码处理。
+3. Cookie 仅保存在本地(开发期 `server/lx/conf.json`, 桌面端 `%APPDATA%/HanLi Radio\vip.json`), 不会上传, 并已做编码处理。
 
 > 提示: 仅当你自己拥有该平台 VIP 时, 登录才有意义; 本工具不提供任何破解/盗用服务。
 > 详细图文步骤见 **[安装与构建说明.md · 二、获取 Cookie](安装与构建说明.md)**。
@@ -35,7 +35,7 @@ npm run package
 
 ```bash
 npm install        # 安装依赖(含 electron / electron-builder), 已配国内镜像(.npmrc)
-npm run package    # vite build + electron-builder, 产物在 release/YueLanMusic-*-setup.exe
+npm run package    # vite build + electron-builder, 产物在 release/HanLiRadio-*-setup.exe
 ```
 
 安装包为 NSIS 格式, 支持自定义安装目录、桌面与开始菜单快捷方式。

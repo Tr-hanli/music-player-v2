@@ -2,7 +2,7 @@
   "name": "music-player-v2",
   "version": "2.0.0",
   "private": true,
-  "description": "月阑音乐 - Vue 3 + Electron 聚合音乐播放器",
+  "description": "HanLi Radio - Vue 3 + Electron 聚合音乐播放器",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -30,8 +30,9 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "com.yuelan.music",
-    "productName": "月阑音乐",
+    "appId": "com.hanli.radio",
+    "productName": "HanLi Radio",
+    "executableName": "HanLiRadio",
     "copyright": "Copyright © 2026 韩立",
     "files": [
       "dist/**/*",
@@ -63,7 +64,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "artifactName": "YueLanMusic-${version}-setup.${ext}"
+      "artifactName": "HanLiRadio-${version}-setup.${ext}"
     }
   }
 }

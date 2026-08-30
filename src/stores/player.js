@@ -64,11 +64,11 @@ export const usePlayerStore = defineStore('player', {
     setVolume(v) {
       this.volume = Math.max(0, Math.min(1, v))
       if (this.audio) this.audio.volume = this.volume
-      try { localStorage.setItem('yuelan-volume', String(this.volume)) } catch {}
+      try { localStorage.setItem('hanliradio-volume', String(this.volume)) } catch {}
     },
     initVolume() {
       try {
-        const v = parseFloat(localStorage.getItem('yuelan-volume') || '0.8')
+        const v = parseFloat(localStorage.getItem('hanliradio-volume') || '0.8')
         if (!Number.isNaN(v)) this.setVolume(v)
       } catch {}
     },

@@ -1,4 +1,4 @@
-// Electron 主进程 — 月阑音乐 v2
+// Electron 主进程 — HanLi Radio
 // 1) 启动 server (音源服务)
 // 2) 创建 BrowserWindow: 开发期加载 Vite(5173), 生产期同源加载本服务托管的 dist
 const { app, BrowserWindow, shell } = require('electron')
@@ -13,7 +13,7 @@ async function startServer() {
     serverHandle = serverApp.listen(0, '127.0.0.1', () => {
       const addr = serverHandle.address()
       const port = typeof addr === 'object' && addr ? addr.port : 7002
-      console.log('[electron] 月阑音源服务启动端口', port)
+      console.log('[electron] HanLi Radio 音源服务启动端口', port)
       resolve(port)
     })
     serverHandle.on('error', reject)
@@ -37,7 +37,7 @@ async function createWindow() {
     height: 820,
     minWidth: 1024,
     minHeight: 680,
-    title: '月阑音乐',
+    title: 'HanLi Radio',
     backgroundColor: '#88B4F0',
     autoHideMenuBar: true,
     webPreferences: {

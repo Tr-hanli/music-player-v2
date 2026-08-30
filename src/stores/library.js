@@ -1,7 +1,7 @@
 // 本地资料库 — 我喜欢 / 自建歌单 / 播放历史 (持久化到 localStorage)
 import { defineStore } from 'pinia'
 
-const KEY = 'yuelan-library-v1'
+const KEY = 'hanliradio-library-v1'
 const defaultData = {
   favorites: [],
   playlists: [{ id: 'default', name: '我的歌单', songs: [] }],

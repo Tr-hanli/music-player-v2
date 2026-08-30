@@ -5,8 +5,8 @@
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
       <div class="brand">
-        <span class="brand-mark">月</span>
-        <span class="brand-text">月阑音乐</span>
+        <span class="brand-mark">H</span>
+        <span class="brand-text">HanLi Radio</span>
       </div>
     </div>
     <nav class="top-nav__tabs">
