@@ -177,42 +177,43 @@ async function poll(session) {
   const text = (await r.text()).trim()
 
   const result = parsePtuiCB(text)
-  if (!result) return { status: 'error', msg: '无法解析 QQ 接口响应: ' + text.slice(0, 120) }
+  if (!result) return { status: 'error', rc: 'PARSE_FAIL', msg: '无法解析 QQ 接口响应: ' + text.slice(0, 120) }
 
   // QQ ptlogin 轮询 retcode 表（lyswhut/lx-music-desktop LoginQR 同款协议）：
   //   0/65  → 等待扫码
   //   67    → 已扫码，待手机上点确认
   //   66    → 登录成功 (redirectUrl 不为空)
   //   68    → 二维码已失效
+  //   7     → 参数错误 (多为 cookie 没带 / IP 风控)
   switch (result.retcode) {
     case '0':
     case '65':
-      return { status: 'waiting', msg: '等待扫码' }
+      return { status: 'waiting', rc: result.retcode, msg: '等待扫码' }
     case '67':
-      return { status: 'scanned', msg: '已扫码，请在手机上点击「确认登录」' }
+      return { status: 'scanned', rc: result.retcode, msg: '已扫码，请在手机上点击「确认登录」' }
     case '66':
     case '0_login': // 一些旧客户端兼容值
       if (!result.redirectUrl) {
-        return { status: 'error', msg: 'QQ 返回成功但无 redirectUrl: ' + text.slice(0, 120) }
+        return { status: 'error', rc: result.retcode, msg: 'QQ 返回成功但无 redirectUrl: ' + text.slice(0, 120) }
       }
       {
         const cookie = await fetchFinalCookie(result.redirectUrl, session)
-        if (!cookie) return { status: 'error', msg: '未能提取 QQ 登录 Cookie (可能风控拦截 redirect)' }
-        return { status: 'success', cookie, msg: '登录成功' }
+        if (!cookie) return { status: 'error', rc: result.retcode, msg: '未能提取 QQ 登录 Cookie (可能风控拦截 redirect)' }
+        return { status: 'success', rc: result.retcode, cookie, msg: '登录成功' }
       }
     case '68':
-      return { status: 'expired', msg: '二维码已失效' }
+      return { status: 'expired', rc: result.retcode, msg: '二维码已失效' }
     default:
       // 兜底：按 msg 文案再判一次（不同 QQ 客户端文案偶有差异）
-      if (/已扫描/.test(result.msg)) return { status: 'scanned', msg: result.msg }
-      if (/未失效|未使用|等待扫码/.test(result.msg)) return { status: 'waiting', msg: result.msg }
+      if (/已扫描/.test(result.msg)) return { status: 'scanned', rc: result.retcode, msg: result.msg }
+      if (/未失效|未使用|等待扫码/.test(result.msg)) return { status: 'waiting', rc: result.retcode, msg: result.msg }
       if (/登录成功/.test(result.msg) && result.redirectUrl) {
         const cookie = await fetchFinalCookie(result.redirectUrl, session)
-        if (!cookie) return { status: 'error', msg: '未能提取 QQ 登录 Cookie' }
-        return { status: 'success', cookie, msg: result.msg }
+        if (!cookie) return { status: 'error', rc: result.retcode, msg: '未能提取 QQ 登录 Cookie' }
+        return { status: 'success', rc: result.retcode, cookie, msg: result.msg }
       }
-      if (/已失效|已超时/.test(result.msg)) return { status: 'expired', msg: result.msg }
-      return { status: 'error', msg: result.msg + ' (retcode=' + result.retcode + ')' }
+      if (/已失效|已超时/.test(result.msg)) return { status: 'expired', rc: result.retcode, msg: result.msg }
+      return { status: 'error', rc: result.retcode, msg: result.msg + ' (retcode=' + result.retcode + ')' }
   }
 }
 
