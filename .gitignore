@@ -1,0 +1,32 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+.electron-builder-cache/
+release/
+
+# 敏感信息：音源 VIP Cookie（由用户在本地自行填入，绝不入库）
+server/lx/conf.json
+server/lx/conf.json.tmp
+server/lx/acct.json
+server/lx/acct.json.tmp
+server/lx/vipstore.json
+server/lx/vipstore.json.tmp
+server/lx/vip.json
+server/lx/vip.json.tmp
+server/lx/cookies.json
+server/lx/writetest*.cjs
+server/lx/_child.js
+server/lx/_xorchild.js
+server/lx/conf2.json
+server/lx/acct2.json
+# 调试/诊断脚本（沙箱按内容锁定，无法删除，统一不入库）
+server/lx/e2e*.cjs
+server/lx/err_test.cjs
+server/lx/lockcheck*.cjs
+server/lx/persist_test.cjs
+server/lx/readlock.cjs
+server/lx/xortest.cjs
+server/lx/test_new.json
+server/lx/vipstore_x.json
+.env

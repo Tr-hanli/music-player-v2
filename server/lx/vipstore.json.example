@@ -1,0 +1,5 @@
+{
+  "_comment": "已废弃：vipstore.json 在本沙箱被按路径锁定（写/改名 EPERM，删除走 safe-delete 超时），请勿再使用。请改复制 acct.json.example 为 acct.json 填入 Cookie。",
+  "tx": "（已废弃，见 acct.json.example）",
+  "wy": "（已废弃，见 acct.json.example）"
+}

@@ -1,0 +1,129 @@
+// 全局样式 — 云栖音乐风
+// 设计 token 见 ~/.workbuddy/MEMORY.md
+
+:root {
+  // 背景渐变
+  --bg-grad-from: #88B4F0;
+  --bg-grad-mid:  #B89AE5;
+  --bg-grad-to:   #F2A6CB;
+
+  // 光晕
+  --glow-blue:    #6E9CF5;
+  --glow-purple:  #C68FE3;
+  --glow-pink:    #F2A6CB;
+
+  // 玻璃
+  --glass-bg:        rgba(255, 255, 255, 0.18);
+  --glass-bg-strong: rgba(255, 255, 255, 0.28);
+  --glass-border:    rgba(255, 255, 255, 0.35);
+  --glass-blur:      blur(20px) saturate(1.2);
+
+  // 文字
+  --text-1: rgba(255, 255, 255, 0.95);
+  --text-2: rgba(255, 255, 255, 0.72);
+  --text-3: rgba(255, 255, 255, 0.50);
+  --text-on-dark: #1A1F36;
+
+  // 主色
+  --brand:        #4F8EF7;
+  --brand-hover:  #6BA0FA;
+  --brand-press:  #3D7AE3;
+
+  // 进度
+  --progress-fill:   #ffffff;
+  --progress-track:  rgba(255, 255, 255, 0.35);
+
+  // 圆角
+  --radius-card:   16px;
+  --radius-button: 999px;
+
+  // 间距
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  // 字体
+  --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #app {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-1);
+  background: linear-gradient(135deg, var(--bg-grad-from) 0%, var(--bg-grad-mid) 50%, var(--bg-grad-to) 100%);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font-family: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+}
+
+input, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+// 滚动条
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+// 通用玻璃卡 mixin
+%glass {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 0.5px solid var(--glass-border);
+  border-radius: var(--radius-card);
+}
+
+// 通用动画
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
