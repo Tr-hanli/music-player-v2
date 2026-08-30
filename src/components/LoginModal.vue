@@ -78,8 +78,15 @@
             <div class="bm-num">1</div>
             <div class="bm-body">
               <p>把下方链接 <b>拖到浏览器收藏栏</b>（或右键收藏）</p>
-              <a :href="bookmarkletHref" class="bookmarklet-link" draggable="true" @click.prevent>📥 HanLi Radio 登录助手</a>
-              <p class="bm-tip">拖不动？右键 → "添加到收藏夹" 也行，URL 会自动填上</p>
+              <a
+                :href="bookmarkletHref"
+                class="bookmarklet-link"
+                draggable="true"
+                @click.prevent.stop="copyBookmarklet"
+                title="点一下复制到剪贴板；拖到收藏栏可永久使用"
+              >📥 HanLi Radio 登录助手</a>
+              <p class="bm-tip">点一下复制代码到剪贴板 / 拖到收藏栏 → 拖不动？右键 → "添加到收藏夹" 也行，URL 会自动填上</p>
+              <p v-if="bmCopied" class="bm-copied">✓ 代码已复制，去浏览器地址栏粘贴（<kbd>Ctrl+V</kbd>）然后回车即可</p>
             </div>
           </div>
           <div class="bm-step">
@@ -189,6 +196,29 @@ try{
 })();`
 
 const bookmarkletHref = computed(() => bookmarkletJs)
+const bmCopied = ref(false)
+
+// 点一下书签链接：复制 javascript: 字符串到剪贴板，给弹窗提示
+// 这样在 Chrome/Edge 新版（默认拦截 javascript: 链接直接点击）也能用
+async function copyBookmarklet() {
+  bmCopied.value = false
+  try {
+    await navigator.clipboard.writeText(bookmarkletJs)
+    bmCopied.value = true
+    setTimeout(() => { bmCopied.value = false }, 6000)
+  } catch (e) {
+    // 旧浏览器或非 https 下 clipboard API 不可用，降级为选中文本
+    const ta = document.createElement('textarea')
+    ta.value = bookmarkletJs
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    try { document.execCommand('copy'); bmCopied.value = true; setTimeout(() => { bmCopied.value = false }, 6000) }
+    catch (_) { alert('复制失败，请右键"添加到收藏夹"或手动复制: ' + bookmarkletJs.slice(0, 80) + '...') }
+    document.body.removeChild(ta)
+  }
+}
 
 // ===== 扫码登录（QQ / 网易云 双平台）=====
 const qrLoading = ref(false)
@@ -479,6 +509,7 @@ async function onClear() {
 }
 .bm-body { flex: 1; }
 .bm-tip { font-size: 11px; color: rgba(255, 255, 255, 0.55); margin-top: 6px; }
+.bm-copied { font-size: 12px; color: #b8f0c2; margin: 8px 0 0; padding: 6px 10px; background: rgba(80, 200, 120, 0.18); border: 1px solid rgba(80, 200, 120, 0.35); border-radius: 6px; }
 .bookmarklet-link {
   display: inline-block; margin-top: 8px;
   padding: 8px 14px; border-radius: 999px;
