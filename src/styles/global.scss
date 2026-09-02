@@ -1,7 +1,10 @@
 // 全局样式 — 云栖音乐风
 // 设计 token 见 ~/.workbuddy/MEMORY.md
+// 主题选择: html[data-theme='aurora'|'sunrise'|'ink'|'forest'] 切覆写一组 token
+// aurora 是默认 (:root), 其他三套单独覆写即可
 
-:root {
+:root,
+html[data-theme='aurora'] {
   // 背景渐变
   --bg-grad-from: #88B4F0;
   --bg-grad-mid:  #B89AE5;
@@ -50,6 +53,45 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
 }
 
+// 日出暖橙: 橙黄温暖
+html[data-theme='sunrise'] {
+  --bg-grad-from: #FFB199;
+  --bg-grad-mid:  #FF8E72;
+  --bg-grad-to:   #FFC857;
+  --glow-blue:    #FF8E72;
+  --glow-purple:  #FFB199;
+  --glow-pink:    #FFC857;
+  --brand:        #FF6B6B;
+  --brand-hover:  #FF8585;
+  --brand-press:  #E15555;
+}
+
+// 水墨烟灰: 黑白灰冷峻
+html[data-theme='ink'] {
+  --bg-grad-from: #2D3142;
+  --bg-grad-mid:  #4F5D75;
+  --bg-grad-to:   #BFC0C0;
+  --glow-blue:    #4F5D75;
+  --glow-purple:  #2D3142;
+  --glow-pink:    #BFC0C0;
+  --brand:        #6B6E70;
+  --brand-hover:  #888B8E;
+  --brand-press:  #4F5D75;
+}
+
+// 森林森意: 绿意清新
+html[data-theme='forest'] {
+  --bg-grad-from: #86E3CE;
+  --bg-grad-mid:  #56AB91;
+  --bg-grad-to:   #D0E6A5;
+  --glow-blue:    #56AB91;
+  --glow-purple:  #D0E6A5;
+  --glow-pink:    #86E3CE;
+  --brand:        #56AB91;
+  --brand-hover:  #7BC8AC;
+  --brand-press:  #3F8A6E;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -60,6 +102,18 @@ html, body, #app {
   height: 100%;
   width: 100%;
   overflow: hidden;
+}
+
+// v22: Electron frame:false 时 webview 接管窗控, 拖动用 -webkit-app-region 接管
+// 全局工具类, 跨组件复用. 注: drag 区域必须包住"可拖动"的元素,
+// 内部按钮/输入 加 .no-drag 取消区域避免误拖
+.drag-region {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 body {

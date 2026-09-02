@@ -6,7 +6,16 @@
       <div class="hero__meta">
         <div class="hero__tag">热门歌单</div>
         <h1 class="hero__title">{{ title }}</h1>
-        <div class="hero__sub">{{ subtitle }}</div>
+        <div class="hero__sub">
+        <!-- 多歌手 (含 / 分隔) → chip 可点击跳歌手详情; 否则保留纯文本 -->
+        <ArtistChips
+          v-if="subtitle && subtitle.includes('/')"
+          :artists="subtitle"
+          :platform="platform"
+          @artist="emit('artist', $event)"
+        />
+        <span v-else>{{ subtitle }}</span>
+      </div>
       </div>
       <button class="hero__btn" @click="emit('play')">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -18,13 +27,16 @@
 
 <script setup>
 import { computed } from 'vue'
+import ArtistChips from './ArtistChips.vue'
 
 const props = defineProps({
   title: { type: String, default: '夜海漫游' },
   subtitle: { type: String, default: '精选轻柔夜间背景音乐' },
   cover: { type: String, default: '' },
+  // 该 hero 关联的平台, 用于歌手跳转时携带
+  platform: { type: String, default: 'netease' },
 })
-const emit = defineEmits(['play'])
+const emit = defineEmits(['play', 'artist'])
 
 const coverStyle = computed(() =>
   props.cover ? { backgroundImage: `url(${props.cover})` } : {}

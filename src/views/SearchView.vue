@@ -35,7 +35,9 @@
         :song="s"
         :idx="i + 1"
         :active="player.current && player.current.id === s.id && player.current.platform === s.platform"
+        clickable-artist
         @play="onPlay"
+        @artist="onArtist"
       />
       <div v-if="loading" class="state">搜索中…</div>
       <div v-else-if="!results.length" class="state">
@@ -54,10 +56,12 @@ import { ref } from 'vue'
 import GlassCard from '@/components/GlassCard.vue'
 import ListRow from '@/components/ListRow.vue'
 import { usePlayerStore } from '@/stores/player'
+import { useUiStore } from '@/stores/ui'
 import * as api from '@/api'
 
 const props = defineProps({ keyword: { type: String, default: '' } })
 const player = usePlayerStore()
+const ui = useUiStore()
 const kw = ref(props.keyword || '')
 const platform = ref('all')
 const results = ref([])
@@ -87,6 +91,40 @@ async function runSearch() {
 
 function onPlay(song) {
   player.playSong(song)
+}
+
+// ==================== 歌手 chip 跳转 (v19.2 修复) ====================
+// 优先级: singer 自带 platform > 当前搜索选择 platform > 'netease' 兜底
+// (v19.2 之前写死 fallback = 'tencent', 现改用更合理的层级; 'tencent' 在 NeteaseCloudMusicApi 没
+//  singer 接口实现时, QQ 平台 singers 是站外 hip-hop 厂牌仍可走 QQ 搜补 mid)
+async function onArtist(singer) {
+  if (!singer || !singer.name) return
+  const platform = singer.platform || platform.value || 'netease'
+
+  // 已有 id → 直接跳
+  if (singer.id) {
+    ui.openArtist({ id: singer.id, name: singer.name, platform })
+    return
+  }
+
+  // id 缺失 → 按名字二次搜 (需要 chip 已声明 needSearch:true 才会触发)
+  if (singer.needSearch) {
+    try {
+      ui.showToast?.(`正在查找歌手「${singer.name}」的 mid…`)
+    } catch (_) { /* 兜底 */ }
+    try {
+      const r = await api.searchSinger(platform, singer.name)
+      if (r.status === 'success' && r.list && r.list.length) {
+        const hit = r.list[0]
+        try { ui.showToast?.(`已找到歌手「${hit.name}」`) } catch (_) { /* 兜底 */ }
+        ui.openArtist({ id: hit.id, name: hit.name, platform })
+      } else {
+        try { ui.showToast?.(`未能找到歌手「${singer.name}」的 id，请换平台试试`) } catch (_) { /* 兜底 */ }
+      }
+    } catch (e) {
+      try { ui.showToast?.('歌手查询失败：' + (e.message || '网络异常')) } catch (_) { /* 兜底 */ }
+    }
+  }
 }
 
 if (props.keyword) runSearch()

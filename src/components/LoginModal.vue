@@ -18,9 +18,26 @@
           <button :class="['tab', { 'is-active': tab === 'wy' }]" @click="onTabChange('wy')">网易云</button>
         </div>
 
-        <!-- 登录方式切换 -->
+        <!-- 登录方式切换 —— QQ tab 下隐藏"扫码登录"（2026-08 起 QQ 协议 postMessage 化，服务端拿不到 qqmusic_key）-->
+        <!-- Electron 模式下 QQ 一键登录入口 —— 提到顶部作为推荐方式（v12.7 真实窗口扫码）-->
+        <div v-if="hasElectron && tab === 'tx'" class="electron-banner">
+          <div class="electron-banner__icon">⚡</div>
+          <div class="electron-banner__body">
+            <div class="electron-banner__title">QQ 音乐推荐：一键登录</div>
+            <div class="electron-banner__sub">点下面按钮自动弹出 QQ 音乐窗口，VIP 账号登录后 cookie 自动回传，5 秒搞定</div>
+          </div>
+          <button class="btn btn--primary electron-banner__btn" :disabled="qqAutoBusy" @click="startQQAutoLogin">
+            {{ qqAutoBusy ? '正在打开…' : '🚀 一键登录' }}
+          </button>
+        </div>
+        <p v-if="hasElectron && tab === 'tx' && qqAutoMsg" class="electron-banner-msg" :class="qqAutoMsgCls">{{ qqAutoMsg }}</p>
+
         <div class="mode-tabs">
-          <button :class="['mode-tab', { 'is-active': mode === 'qr' }]" @click="mode = 'qr'">
+          <button
+            v-if="tab !== 'tx'"
+            :class="['mode-tab', { 'is-active': mode === 'qr' }]"
+            @click="mode = 'qr'"
+          >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z M18 18h3v3 M14 19h1"/></svg>
             扫码登录
           </button>
@@ -43,13 +60,14 @@
           自动导出登录态
         </div>
 
-        <!-- 当前登录态 -->
-        <div class="status" :class="tabStatus.cls">
+        <!-- 当前登录态：仅在已登录时显示，未登录不展示黄条提示 -->
+        <div v-if="tabLoggedIn" class="status" :class="tabStatus.cls">
           <span class="dot"></span>{{ tabStatus.text }}
+          <button class="btn btn--ghost btn--sm status__clear" @click="onClear">退出登录</button>
         </div>
 
-        <!-- 扫码登录模式 -->
-        <div v-if="mode === 'qr'" class="panel panel-qr">
+        <!-- 扫码登录模式（仅网易云可用；QQ 的 OAuth 已改 postMessage，服务端扫码拿不到 qqmusic_key，故 QQ 不提供扫码）-->
+        <div v-if="mode === 'qr' && tab === 'wy'" class="panel panel-qr">
           <template v-if="!tabLoggedIn">
             <div v-if="qrLoading" class="qr-loading">
               <div class="spinner"></div>
@@ -85,6 +103,8 @@
 
         <!-- 书签导入模式 -->
         <div v-else-if="mode === 'bm'" class="panel panel-bm">
+          <!-- QQ 一键登录按钮已挪到 modal 顶部 banner (v12.7+) -->
+
           <div class="bm-step">
             <div class="bm-num">1</div>
             <div class="bm-body">
@@ -167,7 +187,16 @@ const emit = defineEmits(['close'])
 
 const auth = useAuthStore()
 const tab = ref('tx')
-const mode = ref('qr') // 默认进入就是扫码（最丝滑）
+// QQ 平台默认用"一键书签"：QQ 官方 OAuth 已改为 postMessage 跨域消息，服务端扫码永远拿不到歌单/头像所需的 qqmusic_key 完整会话。
+// 网易云扫码已修好（8821 风控绕过），故切到 wy 时回到扫码。
+const mode = ref('bm')
+watch(
+  tab,
+  (t) => {
+    mode.value = t === 'tx' ? 'bm' : 'qr'
+  },
+  { immediate: true }
+)
 const input = ref('')
 const saving = ref(false)
 const msg = ref('')
@@ -205,7 +234,6 @@ try{
   alert('连接 HanLi Radio 失败 ('+e.message+')。\\n请确认 HanLi Radio 已启动(端口 7002)。');
 }
 })();`
-
 const bookmarkletHref = computed(() => bookmarkletJs)
 const bmCopied = ref(false)
 
@@ -230,6 +258,73 @@ async function copyBookmarklet() {
     document.body.removeChild(ta)
   }
 }
+
+// ===== 一键登录（Electron 环境可用）=====
+// Electron 主进程已暴露 qqAutoLogin(): 自动开 BrowserWindow 弹 y.qq.com, 登录后抓 cookie 自动 POST
+const hasElectron = !!(typeof window !== 'undefined' && window.hanliradio && window.hanliradio.qqAutoLogin)
+const qqAutoBusy = ref(false)
+const qqAutoMsg = ref('')
+const qqAutoMsgCls = ref('')
+
+let qqAutoUnlisten = null
+async function startQQAutoLogin() {
+  if (!window.hanliradio || !window.hanliradio.qqAutoLogin) {
+    qqAutoMsg.value = '当前不在 Electron 环境，请用"粘贴 Cookie"或书签导入'
+    qqAutoMsgCls.value = 'err'
+    return
+  }
+  qqAutoBusy.value = true
+  qqAutoMsg.value = '正在打开 QQ 音乐登录窗口…'
+  qqAutoMsgCls.value = ''
+  try {
+    // 监听主进程推送的进度
+    if (window.hanliradio.onQQAutoLoginProgress) {
+      qqAutoUnlisten = window.hanliradio.onQQAutoLoginProgress(async (data) => {
+        if (data.status === 'success') {
+          qqAutoMsg.value = '✓ 登录成功！正在刷新头像和歌单…'
+          qqAutoMsgCls.value = 'ok'
+          qqAutoBusy.value = false
+          try {
+            await auth.load()
+            await auth.loadProfile()
+          } catch {}
+          setTimeout(() => emit('close'), 1400)
+        } else if (data.status === 'cancelled') {
+          qqAutoMsg.value = '已取消（窗口已关闭），可重试'
+          qqAutoMsgCls.value = 'err'
+          qqAutoBusy.value = false
+        } else if (data.status === 'error') {
+          qqAutoMsg.value = '失败：' + (data.msg || data.stage || '未知错误')
+          qqAutoMsgCls.value = 'err'
+          qqAutoBusy.value = false
+        } else if (data.status === 'started') {
+          qqAutoMsg.value = data.msg || '已弹出登录窗口'
+          qqAutoMsgCls.value = ''
+        } else if (data.status === 'saving') {
+          qqAutoMsg.value = data.msg || '已捕获 cookie, 正在保存...'
+          qqAutoMsgCls.value = ''
+        } else if (data.status === 'waiting') {
+          qqAutoMsg.value = data.msg || '还在轮询等待 cookie...'
+          qqAutoMsgCls.value = ''
+        }
+      })
+    }
+    const r = await window.hanliradio.qqAutoLogin()
+    if (r && r.status === 'error') {
+      qqAutoMsg.value = '启动失败：' + (r.msg || '')
+      qqAutoMsgCls.value = 'err'
+      qqAutoBusy.value = false
+    }
+  } catch (e) {
+    qqAutoMsg.value = '启动失败：' + (e.message || String(e))
+    qqAutoMsgCls.value = 'err'
+    qqAutoBusy.value = false
+  }
+}
+
+onBeforeUnmount(() => {
+  if (qqAutoUnlisten) qqAutoUnlisten()
+})
 
 // ===== 扫码登录（QQ / 网易云 双平台）=====
 const qrLoading = ref(false)
@@ -363,14 +458,18 @@ async function cancelQr() {
   // 注意: 不在 stopQr 里调, 这就消除了 v3-v7 所有「startQr 后立即把 session 自己删掉」的隐性 bug
   if (!qrType.value) return
   if (qrStatus.value === 'success') return // 已成功就不要再 DELETE
-  const cancelFn = qrType.value === 'tx' ? api.cancelQQQrcode : api.cancelWYQrcode
+  // QQ 已无扫码通道, 仅网易云需要释放 session
+  if (qrType.value === 'tx') return
+  const cancelFn = api.cancelWYQrcode
   try { await cancelFn() } catch (_) {}
 }
 
 // ===== 通用 =====
+// 注意: QQ 已不存在扫码通道(官方 OAuth 改 postMessage, 服务端 fetch 拿不到 qqmusic_key)
+// 故扫码逻辑仅在切到网易云(wy)时触发, 杜绝 QQ tab 误渲染网易云二维码的串台 bug
 watch(tab, () => {
   input.value = ''; msg.value = ''
-  if (mode.value === 'qr') {
+  if (mode.value === 'qr' && tab.value === 'wy') {
     cancelQr()  // 旧 tab 的 session 显式释放
     stopQr()
     qrImgUrl.value = ''
@@ -386,8 +485,10 @@ function onTabChange(t) {
 
 watch(() => props.visible, (v) => {
   if (v) {
-    mode.value = 'qr'
-    if (mode.value === 'qr' && !tabLoggedIn.value) startQr()
+    // 按平台选默认方式：QQ 用一键书签（服务端扫码拿不到完整会话），网易云用扫码（已修好）
+    mode.value = tab.value === 'tx' ? 'bm' : 'qr'
+    // 仅网易云在打开时自动起扫码；QQ 无扫码通道
+    if (mode.value === 'qr' && tab.value === 'wy' && !tabLoggedIn.value) startQr()
   } else {
     cancelQr()  // 关闭弹窗 = 显式取消
     stopQr()
@@ -492,12 +593,65 @@ async function onClear() {
     }
   }
 }
+.electron-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin: 14px 0 10px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(110,156,245,0.28), rgba(198,143,227,0.28));
+  border: 0.5px solid rgba(255,255,255,0.28);
+  box-shadow: 0 4px 14px rgba(110,156,245,0.15);
+}
+.electron-banner__icon {
+  font-size: 28px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.electron-banner__body {
+  flex: 1;
+  min-width: 0;
+}
+.electron-banner__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  margin-bottom: 2px;
+}
+.electron-banner__sub {
+  font-size: 11px;
+  color: rgba(255,255,255,0.78);
+  line-height: 1.4;
+}
+.electron-banner__btn {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.electron-banner-msg {
+  font-size: 11px;
+  margin: -6px 0 10px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.85);
+  &.is-success { background: rgba(80,200,130,0.22); color: #b6f5d0; }
+  &.is-error   { background: rgba(220,90,90,0.22); color: #ffd6d6; }
+}
 .status {
   display: flex; align-items: center; gap: 8px;
   font-size: 12px; padding: 8px 12px; border-radius: 10px; margin-bottom: 14px;
   .dot { width: 8px; height: 8px; border-radius: 50%; }
   &.is-on { background: rgba(80, 200, 130, 0.22); color: #b6f5d0; .dot { background: #4fd98a; } }
   &.is-off { background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.75); .dot { background: #ffcf6b; } }
+  .status__clear {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 4px 12px;
+    font-size: 11px;
+  }
 }
 .panel { margin-top: 6px; }
 
@@ -580,6 +734,19 @@ async function onClear() {
 
 // 书签
 .panel-bm { display: flex; flex-direction: column; gap: 14px; }
+// Electron 一键登录高亮按钮
+.bm-auto {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(79, 142, 247, 0.18), rgba(184, 154, 229, 0.18));
+  border: 0.5px solid rgba(79, 142, 247, 0.35);
+  margin-bottom: 4px;
+  .btn--block { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .bm-auto-hint { margin: 8px 0 0; font-size: 11.5px; color: rgba(255, 255, 255, 0.7); line-height: 1.6; text-align: center; }
+  .bm-auto-msg { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; font-size: 12px; }
+  .bm-auto-msg.ok { background: rgba(80, 200, 120, 0.18); color: #b6f5d0; }
+  .bm-auto-msg.err { background: rgba(255, 107, 107, 0.18); color: #ffb6b6; }
+}
 .bm-step {
   display: flex; gap: 12px; align-items: flex-start;
   font-size: 12px; color: rgba(255, 255, 255, 0.85); line-height: 1.6;

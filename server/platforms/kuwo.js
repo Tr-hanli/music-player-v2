@@ -31,4 +31,28 @@ async function searchSong(keyword, limit = 30, page = 1) {
   }
 }
 
-module.exports = { searchSong };
+// ==================== 取链: 酷我官方 antiserver (免登录, 直链 mp3, 无第三方依赖) =================
+// 端点: http://antiserver.kuwo.cn/anti.s?format=mp3&rid={rid}&type=convert_url&br={br}
+// 参考 Mineradio/各开源播放器: 此端点是酷我官方"格式转换"服务, 返回可直接播放的 mp3 直链, 无需登录态/签名。
+// br 支持 128kmp3 / 192kmp3 / 320kmp3 / 2000kflac (实测不同 br 返回同一资源池, 以 320k 为主)。
+async function getUrl(id) {
+  const rid = String(id).replace(/^MUSIC_/i, '');
+  if (!/^\d+$/.test(rid)) return null;
+  const url =
+    'http://antiserver.kuwo.cn/anti.s?' +
+    new URLSearchParams({ format: 'mp3', rid, type: 'convert_url', br: '320kmp3' }).toString();
+  try {
+    const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://www.kuwo.cn/' } });
+    const t = await r.text();
+    if (t && /^https?:\/\//i.test(t.trim())) {
+      console.log(`[kuwo] getUrl ${rid} ✅ 官方直链`);
+      return t.trim();
+    }
+    console.log(`[kuwo] getUrl ${rid} 返空 (${t.slice(0, 60)})`);
+  } catch (e) {
+    console.log(`[kuwo] getUrl ${rid} 异常:`, e.message);
+  }
+  return null;
+}
+
+module.exports = { searchSong, getUrl };

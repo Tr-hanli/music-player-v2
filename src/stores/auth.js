@@ -10,6 +10,8 @@ export const useAuthStore = defineStore('auth', {
     wyQualities: [],
     showLogin: false, // 登录弹窗显隐
     loaded: false,
+    txProfile: null, // QQ音乐用户资料 { nick, avatar, uin }
+    wyProfile: null, // 网易云用户资料 { nick, avatar, uid, vipType }
   }),
   getters: {
     isVip(state) {
@@ -50,7 +52,42 @@ export const useAuthStore = defineStore('auth', {
       } catch (e) {
         /* 服务未起时不阻塞 */
       }
+      // 拉两个平台的资料（互不影响，登录哪个就拉哪个）
+      await this.loadProfile('tencent')
+      await this.loadProfile('netease')
       this.loaded = true
+    },
+    // 拉取平台用户资料（头像/昵称）。失败静默，不阻塞启动。
+    async loadProfile(platform = 'tencent') {
+      const hasLogged = platform === 'tencent' ? this.hasTx : this.hasWy
+      if (!hasLogged) {
+        if (platform === 'tencent') this.txProfile = null
+        else this.wyProfile = null
+        return
+      }
+      try {
+        const r = await api.getUserProfile(platform)
+        if (r.status === 'success' && !r.needLogin) {
+          const data = {
+            nick: r.nick || '',
+            avatar: r.avatar || '',
+          }
+          if (platform === 'tencent') {
+            data.uin = r.uin || ''
+            this.txProfile = data
+          } else {
+            data.uid = r.uid || 0
+            data.vipType = r.vipType || 0
+            this.wyProfile = data
+          }
+        } else {
+          if (platform === 'tencent') this.txProfile = null
+          else this.wyProfile = null
+        }
+      } catch (e) {
+        if (platform === 'tencent') this.txProfile = null
+        else this.wyProfile = null
+      }
     },
     async save(payload) {
       const r = await api.saveCookie(payload)
@@ -59,6 +96,8 @@ export const useAuthStore = defineStore('auth', {
         this.hasWy = !!r.hasWy
         this.txQualities = r.txQualities || []
         this.wyQualities = r.wyQualities || []
+        await this.loadProfile('tencent')
+        await this.loadProfile('netease')
         return true
       }
       return false
@@ -70,6 +109,8 @@ export const useAuthStore = defineStore('auth', {
         this.hasWy = !!r.hasWy
         this.txQualities = r.txQualities || []
         this.wyQualities = r.wyQualities || []
+        this.txProfile = null
+        this.wyProfile = null
       }
       return true
     },
